@@ -1,3 +1,2 @@
-# 心跳记录 —— 由 .github/workflows/keepalive.yml 每 5 天自动更新
-count: 0
-last_run_utc: never
+count: 1
+last_run_utc: 2026-11-29T17:10:27Z
