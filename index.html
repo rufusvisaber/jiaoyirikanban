@@ -1,0 +1,2765 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>【市场派交易】股票看板 · 六宫格工具</title>
+<style>
+:root{
+  --bg:#0f1117; --card:#1a1d27; --card2:#141721; --line:#262b38;
+  --txt:#e6e9f0; --dim:#8b93a7; --dim2:#5d6577;
+  --up:#ff4444; --dn:#00cc66; --acc:#4488ff; --warn:#f5a623;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{background:var(--bg);color:var(--txt);
+  /* 跟随本机系统默认 UI 字体：Mac→-apple-system/苹方，Windows→微软雅黑，Linux→系统 sans-serif；
+     前面的字体缺失时自动向后回落，无需按系统写死 */
+  font-family:system-ui,-apple-system,"Microsoft YaHei UI","PingFang SC","Segoe UI",sans-serif;
+  font-size:13px;-webkit-font-smoothing:antialiased}
+#viewBoard{padding:14px 16px 40px;max-width:1560px;margin:0 auto}
+.mono{font-family:Consolas,"SF Mono",Menlo,monospace;font-variant-numeric:tabular-nums}
+
+/* ---------- 顶栏 ---------- */
+.topbar{display:flex;align-items:center;gap:14px;flex-wrap:wrap;
+  background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 14px;margin-bottom:12px}
+.topbar h1{font-size:15px;font-weight:600;letter-spacing:.5px}
+.topbar h1 span{color:var(--acc)}
+.tsep{width:1px;height:18px;background:var(--line)}
+.titem{display:flex;align-items:center;gap:6px;color:var(--dim);font-size:12px}
+.titem b{color:var(--txt);font-weight:500}
+.badge{padding:2px 9px;border-radius:11px;font-size:11.5px;font-weight:600;border:1px solid transparent}
+.b-open{background:rgba(255,68,68,.14);color:var(--up);border-color:rgba(255,68,68,.35)}
+.b-auction{background:rgba(245,166,35,.14);color:var(--warn);border-color:rgba(245,166,35,.35)}
+.b-noon{background:rgba(68,136,255,.14);color:var(--acc);border-color:rgba(68,136,255,.35)}
+.b-closed{background:rgba(139,147,167,.13);color:var(--dim);border-color:rgba(139,147,167,.3)}
+.lamps{display:flex;gap:12px;margin-left:auto;flex-wrap:wrap}
+.lamp{display:flex;align-items:center;gap:5px;font-size:11.5px;color:var(--dim);cursor:help}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--dim2);transition:background .3s}
+.dot.ok{background:var(--dn);box-shadow:0 0 6px rgba(0,204,102,.7)}
+.dot.err{background:var(--up);box-shadow:0 0 6px rgba(255,68,68,.7)}
+.dot.wait{background:var(--warn)}
+#countdown{font-size:11.5px;color:var(--dim2)}
+
+/* ---------- 通用卡片 ---------- */
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+.card .ctitle{font-size:12px;color:var(--dim);margin-bottom:10px;display:flex;align-items:center;gap:8px}
+.card .ctitle .tag{font-size:10.5px;color:var(--dim2);border:1px solid var(--line);border-radius:4px;padding:0 5px}
+.grid{display:grid;gap:12px;margin-bottom:12px}
+.g-main{grid-template-columns:1fr}
+@media(min-width:1180px){.g-main{grid-template-columns:minmax(360px,5fr) minmax(560px,7fr)}}
+.col{display:flex;flex-direction:column;gap:12px;min-width:0}
+.g-amt{grid-template-columns:320px 1fr}
+@media(max-width:1080px){.g-amt{grid-template-columns:1fr}}
+.g-idx2{grid-template-columns:repeat(2,1fr)}
+@media(max-width:700px){.g-idx2{grid-template-columns:1fr}}
+
+/* ---------- 涨跌卡 ---------- */
+.udrow{display:flex;gap:8px;margin-bottom:12px}
+.udbox{flex:1;background:var(--card2);border:1px solid var(--line);border-radius:8px;
+  padding:9px 10px;text-align:center;position:relative;transition:border-color .2s}
+.udbox .lb{font-size:11.5px;color:var(--dim);margin-bottom:3px}
+.udbox .vl{font-size:22px;font-weight:600;line-height:1.15}
+.udbox .sb{font-size:11px;color:var(--dim2);margin-top:2px}
+.udbox .lbh{font-size:12px;font-weight:500;opacity:.88;margin-left:1px}
+.u{color:var(--up)} .d{color:var(--dn)} .f{color:var(--dim)}
+.upd-flag{font-size:10.5px;color:var(--warn);margin-left:2px}
+
+.btn{border:1px solid var(--line);background:var(--card2);color:var(--txt);
+  border-radius:5px;padding:3px 10px;font-size:11.5px;cursor:pointer}
+.btn:hover{border-color:var(--acc);color:var(--acc)}
+.btn:disabled{opacity:.5;cursor:default}
+.dempty{color:var(--dim2);font-size:12px;padding:6px 0}
+
+/* ---------- 直方图 ---------- */
+.hist{width:100%;height:118px;display:block}
+/* 通达信 880005 样式涨跌分布表 */
+.tdx-dist{display:flex;flex-direction:column;gap:3px;padding:2px 2px 0}
+.tdx-row{display:flex;align-items:center;gap:8px;font-size:12px;line-height:15px}
+.tdx-lb{flex:0 0 60px;color:var(--dim)}
+.tdx-barwrap{flex:1 1 auto;height:10px}
+.tdx-bar{display:block;height:10px;border-radius:2px;min-width:2px}
+.tdx-v{flex:0 0 52px;text-align:right;font-weight:600;font-variant-numeric:tabular-nums}
+.tdx-sum{margin-top:5px;padding-top:5px;border-top:1px solid var(--line);font-size:11.5px;color:var(--dim)}
+.tdx-sum b{font-variant-numeric:tabular-nums}
+.tdx-wait{font-size:12px;color:var(--dim);text-align:center;padding-top:80px}
+/* 「拍一拍」彩蛋按钮 + emoji 烟花粒子 */
+.btn-pai{color:#d0342c;font-weight:700;border-color:#e5b5b0}
+.btn-pai:hover{background:rgba(208,52,44,.08)}
+.fw-emoji{position:fixed;left:0;top:0;z-index:99999;pointer-events:none;line-height:1;
+  will-change:transform,opacity;animation:fw-fly var(--fw-dur,1.2s) cubic-bezier(.2,.65,.35,1) forwards}
+@keyframes fw-fly{
+  0%{transform:translate(0,0) scale(.3) rotate(0deg);opacity:1}
+  55%{opacity:1}
+  100%{transform:translate(var(--fw-dx),calc(var(--fw-dy) + 90px)) scale(1.25) rotate(var(--fw-rot));opacity:0}
+}
+/* 烟花收尾红字横幅：居中弹出 + 停留 + 淡出（animationend 自删） */
+.fw-msg{position:fixed;left:50%;top:40%;transform:translate(-50%,-50%);z-index:100000;pointer-events:none;
+  font-size:88px;font-weight:800;letter-spacing:2px;color:#d0342c;
+  text-shadow:0 2px 10px rgba(208,52,44,.35),0 0 2px #fff;white-space:nowrap;
+  opacity:0;animation:fw-pop 2.8s cubic-bezier(.2,.8,.3,1) forwards}
+@keyframes fw-pop{
+  0%{opacity:0;transform:translate(-50%,-50%) scale(.3)}
+  12%{opacity:1;transform:translate(-50%,-50%) scale(1.15)}
+  26%{transform:translate(-50%,-50%) scale(1)}
+  78%{opacity:1;transform:translate(-50%,-50%) scale(1)}
+  100%{opacity:0;transform:translate(-50%,-50%) scale(1.04)}
+}
+
+/* ---------- 成交额卡 ---------- */
+.amtbig{font-size:31px;font-weight:600;line-height:1.1;letter-spacing:.5px}
+.amtbig small{font-size:14px;color:var(--dim);font-weight:400;margin-left:4px}
+.amtrow{display:flex;gap:20px;margin-top:12px;flex-wrap:wrap}
+.amtcell{min-width:104px}
+.amtcell .k{font-size:11.5px;color:var(--dim);margin-bottom:3px}
+.amtcell .v{font-size:16px;font-weight:600}
+.amtcell .v small{font-size:11.5px;font-weight:400;color:var(--dim)}
+.amtbar{margin-top:11px;height:6px;border-radius:3px;background:var(--card2);position:relative;overflow:hidden}
+.amtbar i{position:absolute;left:0;top:0;bottom:0;background:linear-gradient(90deg,rgba(255,68,68,.45),var(--up));border-radius:3px}
+.amtbar u{position:absolute;top:-2px;bottom:-2px;width:2px;background:var(--acc);border-radius:1px;text-decoration:none}
+/* ---------- 成交额卡（东财样式） ---------- */
+.amt-head{display:flex;align-items:stretch}
+.amt-cell-big{flex:1;text-align:center;padding:4px 10px}
+.amt-cell-big .k{font-size:12px;color:var(--dim);margin-bottom:6px}
+.amt-cell-big .big{font-size:29px;font-weight:600;line-height:1.15;letter-spacing:.3px}
+.amt-cell-big .big small{font-size:14px;color:var(--dim);font-weight:400;margin-left:4px}
+.amt-cell-big .big .arr{font-size:17px;margin-left:5px;font-weight:600}
+.amt-cell-big .sub{font-size:12px;color:var(--dim);margin-top:5px}
+.amt-cell-big .sub b{font-weight:500}
+.vsep{width:1px;background:var(--line)}
+.hourTable{width:100%;border-collapse:collapse;margin-top:12px;font-size:12px}
+.hourTable th,.hourTable td{border:1px solid var(--line);padding:5px 8px;text-align:center;font-weight:400}
+.hourTable th{color:var(--dim);background:var(--card2)}
+.hourTable td{color:var(--txt)}
+.hourTable td:first-child{color:var(--dim);background:var(--card2)}
+.volchart{width:100%;height:230px;display:block;margin-top:6px}
+.diffchart{width:100%;height:150px;display:block;margin-top:2px}
+.diff-title{font-size:11.5px;color:var(--dim);margin-top:12px;display:flex;gap:10px;align-items:center}
+.diff-title b{color:var(--txt);font-weight:500}
+.legend{display:flex;gap:16px;font-size:11.5px;color:var(--dim);margin-top:4px;flex-wrap:wrap}
+.legend i{display:inline-block;width:14px;height:2.5px;vertical-align:middle;margin-right:5px;border-radius:2px}
+
+
+/* ---------- 指数风格九宫格（3×3 格局，卡片大小随宽度自适应） ---------- */
+.idx9{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+@media(max-width:1080px){.idx9{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:640px){.idx9{grid-template-columns:1fr}}
+/* 4×4 格局（c4 类切换，优先级高于默认3列的媒体查询） */
+.idx9.c4{grid-template-columns:repeat(4,1fr)}
+@media(max-width:1080px){.idx9.c4{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:640px){.idx9.c4{grid-template-columns:1fr}}
+.i9c{position:relative;background:var(--card2);border:1px solid var(--line);border-radius:8px;padding:7px 9px 6px;min-width:0}
+.i9c .h{display:flex;align-items:baseline;gap:6px;margin-bottom:3px;white-space:nowrap;overflow:hidden;padding-right:16px}
+.i9c .nm{font-size:12.5px;font-weight:600;color:var(--txt);flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.i9c .cd{font-size:9.5px;color:var(--dim2)}
+.i9c .px{font-size:12px;font-weight:600}          /* 点位紧跟代码，不再靠右 */
+.i9c .cg{font-size:10.5px;font-weight:600}
+.i9c .pc{font-size:12px;font-weight:600;margin-left:1px}   /* 涨跌幅紧随点位，字号与点位一致；默认字体（非 mono，Consolas 的斜杠 0 难看） */
+.i9svg{width:100%;height:var(--i9H,140px);display:block}
+/* 卡片右上删除 × */
+.i9x{position:absolute;top:4px;right:5px;cursor:pointer;color:var(--dim2);font-size:13px;line-height:1;padding:0 1px;z-index:2}
+.i9x:hover{color:var(--up)}
+/* 标题行右侧 成交额对比（比值括号行 + 今日/昨日 左对齐两行，× 左侧空白区） */
+.i9amt{margin-left:auto;flex:none;display:flex;flex-direction:column;align-items:flex-start;gap:1px;margin-top:2px;line-height:1.25;white-space:nowrap;font-size:10.5px;font-weight:600;font-family:var(--mono,'Consolas',monospace)}
+.i9amt .at{color:var(--txt)}
+.i9amt .ay{color:var(--dim)}
+.i9amt .ayv{color:var(--dim)}
+.i9amt .ad{font-style:normal;font-size:9.5px;margin-bottom:0;order:-1}
+/* ---------- 涨停强度/炸板率 ---------- */
+.zb-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:8px}
+@media(max-width:860px){.zb-grid{grid-template-columns:repeat(2,1fr)}}
+.zb-item{background:var(--card2);border:1px solid var(--line);border-radius:8px;padding:10px 8px 9px;text-align:center}
+.zb-name{font-size:12px;color:var(--dim)}
+.zb-val{font-size:23px;font-weight:700;font-family:var(--mono,'Consolas',monospace);margin-top:3px;line-height:1.2}
+.zb-sub{font-size:11px;color:var(--dim2);margin-top:2px}
+
+/* ---------- 指数卡 ---------- */
+.icard{background:var(--card);border:1px solid var(--line);border-radius:10px;
+  padding:11px 13px 8px;position:relative}
+.icard .ih{display:flex;align-items:baseline;gap:8px;margin-bottom:2px}
+.icard .iname{font-size:12.5px;color:var(--dim)}
+.icard .itag{font-size:10px;color:var(--dim2);border:1px solid var(--line);border-radius:3px;padding:0 4px}
+.icard .ichg{margin-left:auto;font-size:13px;font-weight:600}
+.icard .ip{font-size:25px;font-weight:600;line-height:1.15;letter-spacing:.3px}
+.icard .ip small{font-size:11.5px;font-weight:400;color:var(--dim2);margin-left:4px}
+.spark{width:100%;height:96px;display:block;margin-top:4px;overflow:visible}
+.icard .if{display:flex;justify-content:space-between;font-size:11px;color:var(--dim2);margin-top:3px}
+.tt{position:absolute;pointer-events:none;background:rgba(10,12,18,.96);border:1px solid var(--line);
+  border-radius:5px;padding:4px 8px;font-size:11.5px;color:var(--txt);white-space:nowrap;
+  z-index:20;opacity:0;transition:opacity .1s;transform:translate(-50%,-100%)}
+.tt.show{opacity:1}
+.tt b{color:var(--acc)}
+
+/* ---------- 800005/883421 数字卡 ---------- */
+.tcardrow{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media(max-width:520px){.tcardrow{grid-template-columns:1fr}}
+.tcard{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:11px 13px}
+.tcard .th{display:flex;align-items:baseline;gap:8px}
+.tcard .tn{font-size:12.5px;color:var(--dim)}
+.tcard .itag{font-size:10px;color:var(--dim2);border:1px solid var(--line);border-radius:3px;padding:0 4px}
+.tcard .tchg{margin-left:auto;font-size:13px;font-weight:600}
+.tcard .tp{font-size:25px;font-weight:600;line-height:1.3;letter-spacing:.3px}
+.tcard .tp small{font-size:11.5px;font-weight:400;color:var(--dim2);margin-left:4px}
+.tcard .tf{display:flex;gap:14px;font-size:11px;color:var(--dim2);margin-top:2px}
+.tcard .tf b{font-weight:600}
+.err-note{font-size:11.5px;color:var(--dim2);padding:14px 0;text-align:center}
+.foot{margin-top:16px;font-size:11px;color:var(--dim2);line-height:1.9;border-top:1px solid var(--line);padding-top:10px}
+.foot b{color:var(--dim)}
+/* ---------- 美股核心栏目 ---------- */
+.us-input{border:1px solid var(--line);background:var(--card2);color:var(--txt);
+  border-radius:5px;padding:3px 9px;font-size:11.5px;width:200px;outline:none}
+.us-input:focus{border-color:var(--acc)}
+.us-input::placeholder{color:var(--dim2)}
+.us-search{margin-bottom:10px;display:none;flex-wrap:wrap;gap:6px}
+.us-search.show{display:flex}
+.us-hit{display:flex;align-items:center;gap:8px;background:var(--card2);border:1px solid var(--line);
+  border-radius:6px;padding:5px 10px;font-size:12px;cursor:pointer}
+.us-hit:hover{border-color:var(--acc)}
+.us-hit .c{color:var(--dim2);font-size:11px}
+.us-hit .add{color:var(--acc);font-size:11px}
+.us-grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(252px,1fr))}
+.uscard .us-date{font-size:10.5px;color:var(--dim2);margin-top:2px}
+.uscard .us-cur{font-size:10px;color:var(--dim2);font-weight:400;margin-left:4px}
+.us-del{margin-left:2px;border:none;background:none;color:var(--dim2);cursor:pointer;font-size:14px;line-height:1;padding:0 3px}
+.us-del:hover{color:var(--up)}
+.us-tip{font-size:11px;color:var(--dim2);margin-top:10px;line-height:1.7}
+.schip{font-size:10px;border-radius:3px;padding:1px 5px;border:1px solid;font-weight:600}
+.schip.pre{color:#f5a623;border-color:rgba(245,166,35,.4);background:rgba(245,166,35,.08)}
+.schip.reg{color:#ff4444;border-color:rgba(255,68,68,.4);background:rgba(255,68,68,.08)}
+.schip.post{color:#4488ff;border-color:rgba(68,136,255,.4);background:rgba(68,136,255,.08)}
+.schip.closed{color:#8b93a7;border-color:#262b38;background:transparent}
+.srctag{font-size:10px;color:#5d6577;border:1px solid #262b38;border-radius:3px;padding:0 4px}
+/* ---------- 美股核心：列表（替换卡片） ---------- */
+.us-list{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.us-list .us-head,.us-list .us-row{display:grid;grid-template-columns:74px minmax(0,1fr) 96px 88px minmax(0,1fr);align-items:center;gap:8px;padding:8px 12px}
+.us-list .us-head{background:var(--card2);color:var(--dim);font-size:11px;border-bottom:1px solid var(--line)}
+.us-list .us-row{border-bottom:1px solid var(--line);font-size:13px}
+.us-list .us-row:last-child{border-bottom:none}
+.us-list .us-row:hover{background:var(--card2)}
+.us-list .us-code{font-weight:700;color:var(--txt);font-variant-numeric:tabular-nums}
+.us-list .us-name{color:var(--dim);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.us-list .us-price{text-align:right;font-weight:600;font-variant-numeric:tabular-nums}
+.us-list .us-pct{text-align:right;font-weight:600;font-variant-numeric:tabular-nums}
+.us-list .us-meta{color:var(--dim2);font-size:10.5px;text-align:right;white-space:nowrap}
+/* ---------- 美股核心：左个股 / 右ETF+指数 双栏 ---------- */
+.us-two{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:14px;align-items:start}
+.us-col{display:flex;flex-direction:column;gap:12px;min-width:0}
+.us-sub{font-size:11px;font-weight:600;color:var(--dim2);letter-spacing:1px;padding-left:2px}
+.us-mini .us-head,.us-mini .us-row{grid-template-columns:64px minmax(0,1fr) 92px 84px;padding:7px 10px}
+@media(max-width:520px){
+  .us-list .us-head,.us-list .us-row{grid-template-columns:60px minmax(0,1fr) 80px 74px}
+  .us-list .us-meta{display:none}
+}
+@media(max-width:1120px){
+  .us-two{grid-template-columns:1fr}
+}
+/* ---------- 白天模式：变量同时挂 html 和 body ----------
+   body 有 max-width:1560px 居中，宽屏下两侧露出的是 html 的背景，
+   变量必须挂到 html 上，否则切白天后两侧仍是夜间深色 */
+html.light, body.light{
+  --bg:#eef1f6; --card:#ffffff; --card2:#f5f7fa; --line:#d4dbe4;
+  --txt:#1c2230; --dim:#57617a; --dim2:#8a93a5;
+  --up:#d0342c; --dn:#149a58; --acc:#2f6fc4; --warn:#c07f00;
+}
+/* SVG 深色硬编码（网格/虚线/轴字/底色）在白天模式下的适配：
+   presentation attribute 优先级低于任何 CSS 规则，属性选择器可直接覆盖，无需改绘图模板 */
+body.light svg text[fill="#5d6577"]{fill:#8a93a5}
+body.light svg text[fill="#8b93a7"]{fill:#6d7690}
+body.light svg line[stroke="#222736"]{stroke:#e2e7ee}
+body.light svg line[stroke="#2c3344"]{stroke:#c9d1dc}
+body.light svg line[stroke="#3a4152"]{stroke:#b0b9c6}
+body.light svg rect[fill="#141721"]{fill:#eaeef4}
+/* 主色线（今日成交蓝 #4488ff / 昨日橙 #f5a623）在白底上偏浅，跟随 --acc / --warn 加深 */
+body.light svg [stroke="#4488ff"]{stroke:#2f6fc4}
+body.light svg [fill="#4488ff"]{fill:#2f6fc4}
+body.light svg [stroke="#f5a623"]{stroke:#c07f00}
+body.light .tt{background:rgba(255,255,255,.97);border-color:#c9d1dc}
+body.light .srctag{color:#8a93a5;border-color:#c9d1dc}
+body.light .schip.pre{color:#c07f00;border-color:rgba(192,127,0,.45);background:rgba(192,127,0,.1)}
+body.light .schip.reg{color:#d0342c;border-color:rgba(208,52,44,.45);background:rgba(208,52,44,.1)}
+body.light .schip.post{color:#2f6fc4;border-color:rgba(47,111,196,.45);background:rgba(47,111,196,.1)}
+body.light .schip.closed{color:#8a93a5;border-color:#c9d1dc}
+/* 成交额图例是内联 style，需 !important 覆盖 */
+body.light .legend i[style*="#4488ff"]{background:#2f6fc4 !important}
+body.light .legend i[style*="#f5a623"]{background:#c07f00 !important}
+body.light .legend i[style*="#ff4444"]{background:#d0342c !important;border-top-color:#d0342c !important}
+body.light ::-webkit-scrollbar-thumb{background:#c9d1dc}
+/* 文档主滚动条挂在 html 上（无空格选择器），白天模式同步变浅 */
+html.light::-webkit-scrollbar-thumb{background:#c9d1dc}
+::-webkit-scrollbar{width:8px;height:8px}
+::-webkit-scrollbar-thumb{background:#2c3344;border-radius:4px}
+::-webkit-scrollbar-track{background:transparent}
+</style>
+<style>
+/* ================= 合并视图专用样式（两个视图互不干扰） ================= */
+
+/* 看板顶栏（五改）：两个平行但独立的小框（仿下方「同花顺全A / 平均股价」指数卡）——
+   框1 .topbar       = 标题 │ 数据时间 N s后刷新，width:fit-content 收缩贴合内容
+   框2 .topbar-extra = 独立 banner 放「点击查看」胶囊，按自身真实长度取宽，
+                       不撑满右侧空白（右侧以后还要放别的） */
+.topbar-row{display:flex;gap:10px;align-items:stretch;flex-wrap:wrap}
+.topbar{width:fit-content;max-width:100%}
+.topbar-extra{width:fit-content}
+.topbar .navpill{flex:0 0 auto}
+/* 顶栏第三框：公众号超链接（独立小框，可点击跳转微信文章） */
+.navlink{
+  font-family:inherit; font-size:12px; font-weight:600; cursor:pointer;
+  text-decoration:none; color:var(--txt);
+  transition:color .15s, background .15s;
+}
+.navlink:hover{color:var(--acc); background:var(--card2)}
+/* 「数据时间 | N s后刷新」合并为一组不换行；
+   秒数用等宽字体 + 固定 3ch 宽右对齐，数字位数变化时「s后刷新」不位移 */
+.tcd{gap:6px;white-space:nowrap}
+.tcd .lbl,.tcd .cdw{white-space:nowrap}
+.tcd .tsep{display:inline-block;flex:0 0 auto}
+.tcd .cdw b{display:inline-block;min-width:3ch;text-align:right}
+/* 标题与「数据来源…」同色（宝石蓝） */
+.topbar h1{color:var(--acc)}
+/* 六宫格入口：蓝色胶囊（与工具页「点击查看全局数据」同风格） */
+.navpill{
+  font-family:inherit; font-size:12px; font-weight:600; cursor:pointer; white-space:nowrap;
+  color:#fff; background:var(--acc); border:1px solid var(--acc); border-radius:20px;
+  padding:3px 14px; transition:filter .15s;
+}
+.navpill:hover{filter:brightness(1.12)}
+/* 十改：「点击查看」胶囊改红底白字、整行填满——flex:1 1 320px 撑满行内剩余宽度，
+   窗口变窄自动换行独占一行，任何宽度下按钮都铺满自己的框（整个上色） */
+.topbar-fill{flex:0 0 auto}
+.topbar-fill .navpill-fill{display:inline-block;width:auto;text-align:center;background:#d0342c;border-color:#d0342c;color:#fff}
+
+/* =========================================================================
+   配色：仅白天一套（嵌入页都是白底外站，做夜间模式只能改边框，无意义，故不做）
+   ========================================================================= */
+#viewTool{
+  /* 变量独立命名空间：避免覆盖股票看板的同名变量 */
+  --tbg:#e9edf3; --tcard:#ffffff; --thd:#f2f6fb; --tline:#d8e0eb;
+  --ttxt:#1c2230; --tdim:#5b6579; --tacc:#2f6fc4;
+  --tsh:rgba(23,38,66,.10);
+}
+
+#viewTool{
+  background:var(--tbg); color:var(--ttxt);
+  /* 跟随本机系统默认 UI 字体：Win→微软雅黑，Mac→苹方，无需按系统写死 */
+  font-family:system-ui,-apple-system,"Microsoft YaHei UI","PingFang SC","Segoe UI",sans-serif;
+  font-size:13px; -webkit-font-smoothing:antialiased;
+  display:flex; flex-direction:column; overflow:hidden;
+}
+
+/* ---------------- 顶栏 ---------------- */
+.t-top{
+  flex:0 0 auto; display:flex; align-items:center; gap:10px; flex-wrap:wrap;
+  padding:7px 12px; background:var(--tcard); border-bottom:1px solid var(--tline);
+}
+.t-top h1{font-size:14.5px; font-weight:700; color:var(--tacc); letter-spacing:.5px; white-space:nowrap}
+.t-top h1 span{font-size:11.5px; font-weight:500; color:var(--tdim); margin-left:6px}
+.t-links{display:flex; gap:5px; flex-wrap:wrap}
+.t-links a{
+  font-size:11px; color:var(--tdim); text-decoration:none; white-space:nowrap;
+  border:1px solid var(--tline); background:var(--thd); border-radius:20px; padding:1px 9px;
+}
+.t-links a:hover{color:var(--tacc); border-color:var(--tacc); background:transparent}
+.t-ops{margin-left:auto; display:flex; align-items:center; gap:8px}
+.t-cd{font-size:11px; color:var(--tdim); white-space:nowrap}
+.t-cd b{font-weight:600; color:var(--tacc); margin-left:3px; font-variant-numeric:tabular-nums}
+.t-btn{
+  font-family:inherit; font-size:11.5px; cursor:pointer; white-space:nowrap;
+  border:1px solid var(--tline); background:var(--thd); color:var(--ttxt);
+  border-radius:6px; padding:3px 10px;
+}
+.t-btn:hover{border-color:var(--tacc); color:var(--tacc)}
+
+/* ---------------- 六列竖排（保持原版：1 行 6 列，同屏全览不翻页） ---------------- */
+.t-grid{
+  flex:1 1 auto; min-height:0; padding:8px; gap:8px;
+  display:grid;
+  /* 列宽沿用原 table 的 18/15/17/17/16/17 比例 */
+  grid-template-columns:18fr 15fr 17fr 17fr 16fr 17fr;
+  grid-template-rows:minmax(0,1fr);
+}
+.t-card{
+  min-width:0; min-height:0; display:flex; flex-direction:column; overflow:hidden;
+  background:var(--tcard); border:1px solid var(--tline); border-top:3px solid var(--tc,#2f6fc4);
+  border-radius:9px; box-shadow:0 1px 3px var(--tsh); transition:border-color .15s, box-shadow .15s;
+}
+.t-card:hover{border-color:var(--tacc); box-shadow:0 3px 10px var(--tsh)}
+.t-card .t-hd{
+  flex:0 0 auto; height:25px; display:flex; align-items:center; gap:6px;
+  padding:0 8px; background:var(--thd); border-bottom:1px solid var(--tline);
+}
+.t-card .t-hd .t-dot{width:7px; height:7px; border-radius:50%; background:var(--tc,#2f6fc4); flex:0 0 auto}
+.t-card .t-hd .t-nm{font-size:11.5px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.t-card .t-hd .t-op{margin-left:auto; display:flex; gap:4px; flex:0 0 auto}
+.t-card .t-hd .t-op button{
+  font-family:inherit; font-size:10px; cursor:pointer; white-space:nowrap;
+  height:17px; line-height:1; padding:0 6px;
+  border:1px solid var(--tline); background:transparent; color:var(--tdim); border-radius:4px;
+}
+.t-card .t-hd .t-op button:hover{color:var(--tacc); border-color:var(--tacc)}
+.t-card iframe{flex:1 1 auto; width:100%; min-height:0; border:0; background:#fff}
+/* 单列全屏聚焦 */
+.t-card.t-max{position:fixed; inset:8px; z-index:99; box-shadow:0 8px 30px rgba(0,0,0,.4)}
+
+/* ---------------- 窄屏兜底（大屏恒为 1×6） ---------------- */
+@media(max-width:1100px){ .t-grid{grid-template-columns:repeat(3,1fr); grid-template-rows:repeat(2,minmax(0,1fr))} }
+@media(max-width:700px){ .t-grid{grid-template-columns:repeat(2,1fr); grid-template-rows:repeat(3,minmax(0,1fr))} }
+@media(max-width:480px){
+  #viewTool{overflow:auto}
+  .t-grid{grid-template-columns:1fr; grid-template-rows:none; grid-auto-rows:80vh}
+}
+
+/* 单链接跳转（切回看板） */
+.t-jump{
+  font-size:11.5px; color:#fff; text-decoration:none; white-space:nowrap;
+  background:var(--tacc); border:1px solid var(--tacc); border-radius:20px; padding:2px 12px;
+}
+.t-jump:hover{background:transparent; color:var(--tacc)}
+/* 公众号入口：与「点击查看全局数据」同款式，红底白字（hover 反转为红字透明底） */
+.t-gzh{
+  font-size:11.5px; color:#fff; text-decoration:none; white-space:nowrap;
+  background:#d0342c; border:1px solid #d0342c; border-radius:20px; padding:2px 12px;
+}
+.t-gzh:hover{background:transparent; color:#d0342c}
+/* 友情出演：三家外链 + CSS 竖线分隔（非文字） */
+.t-friend{
+  font-size:11.5px; color:var(--tdim); white-space:nowrap;
+  display:inline-flex; align-items:center; gap:7px;
+}
+.t-friend a{color:var(--tdim); text-decoration:none}
+.t-friend a:hover{color:var(--tacc); text-decoration:underline}
+.t-sep{display:inline-block; width:1px; height:11px; background:var(--tline); border-radius:1px}
+
+/* 视图显隐：由 html[data-view] 控制，静态 display:none 会反过来盖掉切换结果；
+   JS 未执行前默认隐藏工具视图，防首屏闪一下 */
+#viewTool{height:100vh}
+html:not([data-view]) #viewTool{display:none}
+html[data-view="board"] #viewTool{display:none}
+html[data-view="tool"] #viewBoard{display:none}
+</style>
+</head>
+<body>
+
+<!-- ============ 视图 A：股票看板 ============ -->
+<section id="viewBoard">
+
+<!-- ===== 主区：左列(顶栏+指数分时2×2+均价/科创50分时) | 右列(涨跌家数+成交额) ===== -->
+<div class="topbar-row">
+      <div class="topbar">
+        <h1>【市场派交易股票看板】<span>  数据来源：同花顺、东方财富、腾讯</span></h1>
+        <div class="tsep"></div>
+        <div class="titem tcd"><span class="lbl">数据时间 <b class="mono" id="dataTime">--:--:--</b></span><span class="tsep"></span><span class="cdw"><b class="mono" id="countdown">--</b>s后刷新</span></div>
+      </div>
+      <div class="topbar topbar-extra topbar-fill">
+        <button class="navpill navpill-fill" id="btnGoTool" title="切换到六宫格外链工具：个股热榜 · 市场热点 · 异动监管名单">点击查看：个股热榜/市场热点/异动监管名单</button>
+      </div>
+      <a class="topbar topbar-extra navlink" id="btnGoMp" href="https://mp.weixin.qq.com/s/byNzqWIb7O5jlVDOM2IJDQ" target="_blank" rel="noopener" title="打开微信公众号文章：市场派交易">公众号：市场派交易</a>
+      <div class="topbar topbar-extra" style="gap:8px">
+        <button class="btn" id="btnTheme" title="切换夜间/白天模式，偏好自动保存在本机">白天模式</button>
+        <button class="btn" id="btnRefresh" title="全局刷新页面并重新拉取全部数据">刷新</button>
+        <button class="btn btn-pai" id="btnPai" title="点一下有惊喜 🎆">拍一拍我有惊喜🎆</button>
+      </div>
+    </div>
+
+<div class="grid g-main">
+  <div class="col">
+
+    <div class="grid g-idx2" style="margin-bottom:0">
+      <div class="icard" id="card-idx2"></div>
+      <div class="icard" id="card-idx3"></div>
+      <div class="icard" id="card-idx4"></div>
+      <div class="icard" id="card-idx5"></div>
+    </div>
+
+    <div class="grid g-idx2" style="margin-bottom:0">
+      <div class="icard" id="card-idx0"></div>
+      <div class="icard" id="card-idx6"></div>
+    </div>
+
+    <div class="card" style="margin-bottom:0;flex:1;display:flex;flex-direction:column">
+      <div class="ctitle">涨跌幅分布 <span class="tag">数据来源：腾讯</span>
+        <span class="tag" id="histSum">腾讯自扫中…（每5分钟）</span></div>
+      <div class="tdx-dist" id="histTdx" style="flex:1;min-height:200px"></div>
+    </div>
+  </div>
+  <div class="col">
+    <div class="card" style="margin-bottom:0">
+      <div class="ctitle">涨跌家数 <span class="tag" id="scanTime">等待同花顺数据…</span>
+        <span class="tag">同花顺源 · 含北交所</span>
+        </div>
+      <div class="udrow">
+        <div class="udbox"><div class="lb">上涨</div><div class="vl u" id="nUp">--</div><div class="sb" id="pUp">&nbsp;</div></div>
+        <div class="udbox"><div class="lb">下跌</div><div class="vl d" id="nDn">--</div><div class="sb" id="pDn">&nbsp;</div></div>
+        <div class="udbox"><div class="lb">平盘</div><div class="vl f" id="nFl">--</div><div class="sb" id="pFl">&nbsp;</div></div>
+      </div>
+      <div class="udrow" style="margin-bottom:0">
+        <div class="udbox" id="boxZt"><div class="lb">涨停</div>
+          <div class="vl u" id="nZt">--</div><div class="sb" id="sZt">&nbsp;</div></div>
+        <div class="udbox" id="boxDt"><div class="lb">跌停</div>
+          <div class="vl d" id="nDt">--</div><div class="sb" id="sDt">&nbsp;</div></div>
+      </div>
+    </div>
+    <div class="card" style="flex:1">
+  <div class="amt-head">
+    <div class="amt-cell-big">
+      <div class="k">沪深两市总成交额</div>
+      <div class="big mono" id="amtNow">--<small>--</small><span class="arr" id="amtArr"></span></div>
+      <div class="sub">较昨日同期<b id="amtDiff">--</b></div>
+    </div>
+    <div class="vsep"></div>
+    <div class="amt-cell-big">
+      <div class="k">预测两市总成交额</div>
+      <div class="big mono" id="amtEstBig">--<small>--</small><span class="arr" id="estArr"></span></div>
+      <div class="sub">较昨日 <b id="estVsPrev">--</b></div>
+    </div>
+  </div>
+  <svg class="volchart" id="volSvg" viewBox="0 0 680 230" preserveAspectRatio="none"></svg>
+  <div class="legend">
+    <span><i style="background:#4488ff"></i>今日两市成交</span>
+    <span><i style="background:#f5a623"></i>前一日两市成交</span>
+    <span><i style="background:#ff4444;height:0;border-top:2px dashed #ff4444"></i>预测两市成交</span>
+  </div>
+  <div class="diff-title">逐分钟较昨日增减 <span class="tag">今日累计 − 昨日同时刻</span>
+    <b id="diffNow" class="mono"></b></div>
+  <svg class="diffchart" id="diffSvg" viewBox="0 0 680 150" preserveAspectRatio="none"></svg>
+  <table class="hourTable" id="hourTable">
+    <tr><th>每小时统计</th><th>截止10:30</th><th>截止11:30</th><th>截止14:00</th><th>截止15:00</th></tr>
+    <tr><td>今日</td><td class="mono" id="hToday1">--</td><td class="mono" id="hToday2">--</td><td class="mono" id="hToday3">--</td><td class="mono" id="hToday4">--</td></tr>
+    <tr><td>前一日</td><td class="mono" id="hPrev1">--</td><td class="mono" id="hPrev2">--</td><td class="mono" id="hPrev3">--</td><td class="mono" id="hPrev4">--</td></tr>
+    <tr><td>增减</td><td class="mono" id="hDiff1">--</td><td class="mono" id="hDiff2">--</td><td class="mono" id="hDiff3">--</td><td class="mono" id="hDiff4">--</td></tr>
+  </table>
+  </div><!-- /成交额卡 -->
+  </div><!-- /右列col -->
+</div><!-- /g-main -->
+
+
+<!-- ===== 涨停强度/炸板率（同花顺涨停池汇总） ===== -->
+<div class="card" style="margin-bottom:12px">
+  <div class="ctitle">涨停强度 / 炸板率 <span class="tag" id="zbTime">等待数据…</span>
+    <span class="tag">同花顺涨停池 · 沪深A股（不含北交所）</span></div>
+  <div class="zb-grid" id="zbGrid"></div>
+</div>
+
+<!-- ===== 指数风格九宫格（支持自选：添加/删除，偏好存本机） ===== -->
+<div class="card" style="margin-bottom:12px">
+  <div class="ctitle">指数风格分时 <span class="tag" id="idx9Time">等待数据…</span>
+    <span class="tag">自定义列表 · 883系=同花顺 · 其余=东财</span>
+    <button class="btn" id="i9ColsBtn" style="margin-left:auto" title="切换 3×3 / 4×4 格局（自动保存）">3×3</button>
+    <button class="btn" id="i9AddTg" title="添加指数/股票分时：输入代码或名称，支持同花顺883系风格指数、沪深北指数与个股">＋ 添加</button>
+    <button class="btn" id="i9Reset" title="清空自定义列表，恢复默认九个指数">恢复默认</button></div>
+  <div class="us-search" id="i9AddBox">
+    <input class="us-input" id="i9Q" placeholder="代码或名称，如 883916 / 百元股 / 000852 / 600519（883系可带自定义名：883916 百元股）" autocomplete="off">
+    <button class="btn" id="i9QBtn">添加</button>
+    <span style="font-size:11px;color:var(--dim2);align-self:center" id="i9AddTip">883系走同花顺 · 其余经东财解析代码/名称 → 指数与个股均可 · 卡片右上 × 删除 · 列表自动保存</span>
+  </div>
+  <div class="idx9" id="idx9Grid"></div>
+</div>
+
+<!-- ===== 美股核心（东财主源：盘前/盘中/盘后实时 + 腾讯备源） ===== -->
+<div class="card" style="margin-bottom:12px">
+  <div class="ctitle">美股核心 <span class="tag" id="usPhase"></span>
+    <span class="tag">东财主源 · 腾讯备源</span>
+    <span style="font-size:11px;color:var(--dim2);margin-left:auto">个股 16 · 日韩 2 · ETF 5 · 指数 5 · 自动刷新</span></div>
+  <div class="us-two">
+    <div class="us-list" id="usGrid"></div>
+    <div class="us-col">
+      <div class="us-sub">日本·韩国</div>
+      <div class="us-list us-mini" id="usJk"></div>
+      <div class="us-sub">美股科技ETF</div>
+      <div class="us-list us-mini" id="usEtf"></div>
+      <div class="us-sub">美股指数</div>
+      <div class="us-list us-mini" id="usIdx"></div>
+    </div>
+  </div>
+  <div class="us-tip" id="usTip">美股<b>盘前（美东04:00–09:30）/ 盘中 / 盘后（16:00–20:00）</b>实时报价：
+    东财 push2delay 主源直出时段成交价，主源故障自动切腾讯备源。闭市时段显示最近收盘快照。美股刷新：北京时间 21:30–次日 05:00 每 5 分钟；05:00–21:29 打开页面刷新一次后每 6 小时。日本·韩国指数：交易日北京时间 8:00–14:30 每 60s 刷新，其余时段 6h。</div>
+</div>
+
+<div class="foot">
+  <div><b>数据源：</b>涨跌家数/涨停跌停家数来自<b>同花顺主源</b>（dq.10jqka.com.cn，含北交所口径，60s 自动刷新）；
+    指数/分时/成交额/市场状态来自腾讯（qt.gtimg.cn / ifzq.gtimg.cn，延迟约 3–6 秒）；
+    平均股价来自<b>东方财富 800005 官方指数</b>（push2delay.eastmoney.com，secid 47.800005，30s 自动刷新）；
+    <b>连板高度</b>来自<b>同花顺涨停池</b>（data.10jqka.com.cn/dataapi/limit_up/limit_up_pool，取全池 high_days_value 高位算最大连板数，与涨停强度同频刷新）。
+    涨跌幅分布与全A等权由腾讯源逐只扫描全市场沪深A（剔除北交所）生成，每5分钟自动刷新，无需手动操作。</div>
+  <div><b>口径说明：</b>涨跌停明细池、全A等权、涨跌幅分布表（通达信880005分桶样式）均为腾讯自扫口径（沪深A，剔除北交所，每5分钟自动刷新）；
+    两市成交额 = 沪市 + 深市（不含北交所）。</div>
+  <div><b>平均股价：</b>东方财富 800005「A股平均股价」官方指数直供（价格/涨跌幅/分时均为接口数据）。
+    同花顺全A(沪深) 883421 为官方指数直供：价格/涨跌幅/涨跌家数/成交额均来自接口，卡片内分时为市场宽度（上涨-下跌家数净差）走势。</div>
+  <div><b>涨停判定：</b>现价 == round(昨收 ×(1+幅度), 2)，主板 10%、创业板/科创板 20%、主板 ST 5%；
+    停牌与无涨跌幅限制的新股不会误判。<b>全市场代码清单</b>为内嵌静态快照（<span id="codeCnt">--</span> 只），新股上市可能暂缺一只。</div>
+  <div><b>美股核心：</b>主源为<b>东方财富 push2delay</b>（ulist 批量快照，secid 105=纳市 / 106=纽市；美东盘前(04:00–09:30)
+    与盘后(16:00–20:00)时段直接返回对应时段成交价及相对昨收涨跌幅——纯浏览器免费源中唯一可拿盘前实时价的链路）；
+    主源失败自动切换腾讯备源（qt.gtimg.cn，约15分钟延时口径）。分时来自东财 trends2（delay 源），
+    搜索来自东财 suggest JSONP（支持代码/中文名/拼音）。美股刷新：北京时间 21:30–次日 05:00 每 5 分钟；05:00–21:29 打开页面刷新一次后每 6 小时。</div>
+</div>
+
+<script>
+/* =========================================================================
+   股票小工具V4 · 单文件零依赖版
+   数据源：腾讯（qt.gtimg.cn 快照 / minute 今日分时 / day 5日分时）
+   ========================================================================= */
+
+/* ---------- 全市场代码清单（沪深A，内嵌静态快照；6→sh，0/3→sz） ---------- */
+const CODES_PLAIN = "600000,600004,600006,600007,600008,600009,600010,600011,600012,600015,600016,600017,600018,600019,600020,600021,600022,600023,600025,600026,600027,600028,600029,600030,600031,600032,600033,600035,600036,600037,600038,600039,600048,600050,600051,600052,600053,600054,600055,600056,600057,600058,600059,600060,600061,600062,600063,600064,600066,600067,600071,600072,600073,600075,600076,600078,600079,600080,600081,600082,600084,600085,600088,600089,600094,600095,600096,600097,600098,600099,600100,600101,600103,600104,600105,600106,600107,600108,600109,600110,600111,600113,600114,600115,600116,600117,600118,600119,600120,600121,600123,600125,600126,600127,600128,600129,600130,600131,600132,600133,600135,600136,600137,600138,600141,600143,600148,600149,600150,600151,600152,600153,600155,600156,600157,600158,600159,600160,600161,600162,600163,600165,600166,600167,600168,600169,600170,600171,600172,600173,600176,600177,600178,600179,600180,600182,600183,600184,600185,600186,600187,600188,600189,600191,600192,600195,600196,600197,600198,600199,600201,600202,600203,600206,600207,600208,600210,600211,600212,600215,600216,600217,600218,600219,600221,600222,600223,600226,600227,600228,600229,600230,600231,600232,600233,600234,600235,600236,600237,600238,600239,600241,600243,600246,600248,600249,600250,600251,600252,600255,600256,600257,600258,600259,600261,600262,600265,600266,600267,600268,600269,600271,600272,600273,600276,600278,600279,600280,600281,600282,600283,600284,600285,600287,600288,600289,600292,600293,600295,600298,600299,600300,600301,600302,600303,600305,600307,600308,600309,600310,600312,600313,600315,600316,600318,600319,600320,600322,600323,600325,600326,600327,600328,600329,600330,600331,600332,600333,600335,600336,600337,600338,600339,600340,600343,600345,600346,600348,600350,600351,600352,600353,600354,600356,600358,600359,600360,600361,600362,600363,600365,600366,600367,600368,600369,600370,600371,600372,600373,600375,600376,600377,600378,600379,600380,600381,600382,600383,600386,600388,600389,600390,600391,600392,600395,600396,600397,600398,600399,600400,600403,600405,600406,600408,600409,600410,600415,600416,600418,600419,600420,600422,600423,600425,600426,600428,600429,600433,600435,600436,600438,600439,600444,600446,600448,600449,600452,600455,600456,600458,600459,600460,600461,600463,600467,600468,600469,600470,600475,600476,600477,600478,600479,600480,600481,600482,600483,600486,600487,600488,600489,600490,600491,600493,600495,600496,600497,600498,600499,600500,600501,600502,600503,600505,600506,600507,600508,600509,600510,600511,600512,600513,600515,600516,600517,600518,600519,600520,600521,600522,600523,600525,600526,600527,600528,600529,600530,600531,600533,600535,600536,600537,600538,600539,600540,600543,600545,600546,600547,600548,600549,600550,600551,600552,600556,600557,600558,600559,600560,600561,600562,600563,600566,600567,600568,600569,600570,600571,600572,600573,600575,600576,600577,600578,600579,600580,600581,600582,600583,600584,600585,600586,600587,600588,600589,600590,600592,600593,600594,600595,600596,600597,600598,600600,600601,600602,600603,600604,600605,600606,600609,600610,600611,600612,600613,600615,600616,600617,600618,600619,600620,600621,600622,600623,600624,600626,600628,600629,600630,600633,600635,600637,600638,600639,600640,600641,600642,600643,600644,600645,600648,600649,600650,600651,600653,600654,600655,600657,600658,600660,600661,600662,600663,600664,600665,600666,600667,600668,600671,600673,600674,600675,600676,600678,600679,600681,600682,600683,600684,600685,600686,600688,600689,600690,600691,600692,600693,600694,600697,600698,600699,600702,600703,600704,600706,600707,600708,600710,600711,600712,600713,600714,600715,600716,600717,600718,600719,600720,600721,600722,600724,600725,600726,600727,600728,600729,600730,600731,600732,600733,600734,600735,600736,600737,600738,600739,600740,600741,600742,600743,600744,600745,600746,600748,600749,600750,600751,600753,600754,600755,600756,600757,600758,600759,600760,600761,600763,600764,600765,600768,600769,600770,600771,600773,600774,600775,600776,600777,600778,600779,600780,600782,600783,600784,600785,600787,600789,600790,600791,600792,600793,600794,600795,600796,600797,600798,600800,600801,600802,600803,600805,600807,600808,600809,600810,600812,600814,600815,600816,600817,600818,600819,600820,600821,600822,600824,600825,600826,600827,600828,600829,600830,600831,600833,600834,600835,600838,600839,600841,600843,600844,600845,600846,600847,600848,600850,600851,600853,600854,600855,600857,600858,600859,600860,600861,600862,600863,600864,600865,600866,600867,600868,600869,600871,600872,600873,600874,600875,600876,600877,600879,600880,600881,600882,600883,600884,600885,600886,600887,600888,600889,600892,600893,600894,600895,600897,600900,600901,600903,600905,600906,600908,600909,600916,600917,600918,600919,600925,600926,600927,600928,600929,600930,600933,600935,600936,600938,600939,600941,600955,600956,600958,600959,600960,600961,600962,600963,600965,600966,600967,600968,600969,600970,600971,600973,600975,600976,600977,600979,600980,600981,600982,600983,600984,600985,600986,600987,600988,600989,600990,600992,600993,600995,600996,600997,600998,600999,601000,601001,601002,601003,601005,601006,601007,601008,601009,601010,601011,601012,601015,601016,601018,601019,601020,601021,601022,601026,601033,601038,601058,601059,601061,601065,601066,601068,601069,601077,601083,601086,601088,601089,601096,601098,601099,601100,601101,601106,601107,601108,601111,601112,601113,601116,601117,601118,601121,601123,601126,601127,601128,601133,601136,601137,601138,601139,601155,601156,601158,601162,601163,601166,601168,601169,601177,601179,601186,601187,601188,601198,601199,601200,601208,601211,601212,601216,601218,601222,601225,601226,601228,601229,601231,601233,601236,601238,601279,601288,601298,601311,601318,601319,601326,601328,601330,601333,601336,601339,601360,601366,601368,601369,601375,601377,601388,601390,601398,601399,601456,601500,601512,601515,601518,601519,601528,601555,601566,601567,601568,601577,601579,601588,601595,601598,601599,601600,601601,601606,601607,601608,601609,601611,601615,601616,601618,601619,601628,601633,601636,601658,601665,601666,601668,601669,601677,601678,601686,601688,601689,601696,601698,601699,601700,601702,601717,601718,601727,601728,601766,601777,601778,601788,601789,601798,601799,601800,601801,601808,601811,601816,601818,601825,601827,601828,601838,601857,601858,601860,601865,601866,601868,601869,601872,601877,601878,601880,601881,601882,601886,601888,601890,601898,601899,601900,601901,601908,601916,601918,601919,601921,601928,601929,601933,601939,601949,601952,601956,601958,601963,601965,601966,601968,601969,601975,601985,601988,601990,601991,601992,601995,601996,601997,601998,601999,603000,603001,603002,603004,603005,603006,603007,603008,603009,603010,603011,603012,603013,603014,603015,603016,603017,603018,603019,603020,603021,603022,603023,603025,603026,603027,603028,603029,603030,603031,603032,603033,603035,603036,603037,603038,603039,603040,603041,603042,603043,603045,603048,603049,603050,603051,603052,603053,603055,603057,603058,603059,603060,603061,603062,603063,603065,603066,603067,603068,603069,603070,603071,603072,603073,603075,603076,603077,603078,603079,603080,603081,603082,603083,603085,603086,603087,603088,603089,603090,603091,603092,603093,603095,603096,603097,603098,603099,603100,603101,603102,603103,603105,603106,603107,603108,603109,603110,603111,603112,603113,603115,603116,603117,603118,603119,603120,603121,603122,603123,603124,603125,603126,603127,603128,603129,603130,603131,603132,603135,603136,603137,603138,603139,603150,603151,603153,603155,603156,603158,603159,603160,603161,603162,603163,603165,603166,603167,603168,603169,603170,603171,603172,603173,603175,603176,603177,603178,603179,603180,603181,603182,603183,603185,603186,603187,603188,603189,603190,603191,603192,603193,603194,603195,603196,603197,603198,603199,603200,603201,603202,603203,603205,603206,603207,603208,603209,603210,603211,603212,603213,603214,603215,603216,603217,603218,603219,603220,603221,603222,603223,603225,603226,603227,603228,603229,603230,603231,603232,603233,603235,603236,603237,603238,603239,603248,603255,603256,603257,603258,603259,603260,603261,603262,603266,603267,603268,603269,603270,603271,603272,603273,603275,603276,603277,603278,603279,603280,603281,603282,603283,603284,603285,603286,603288,603289,603290,603291,603293,603296,603297,603298,603299,603300,603301,603303,603305,603306,603307,603308,603309,603310,603311,603312,603313,603315,603316,603317,603318,603319,603320,603321,603322,603323,603324,603325,603326,603327,603328,603329,603330,603331,603332,603333,603334,603335,603336,603337,603338,603339,603341,603344,603345,603348,603350,603351,603352,603353,603355,603356,603357,603358,603359,603360,603363,603365,603366,603367,603368,603369,603370,603373,603375,603376,603377,603378,603379,603380,603381,603382,603383,603385,603386,603387,603389,603390,603391,603392,603393,603395,603396,603398,603399,603400,603402,603406,603407,603408,603409,603416,603418,603421,603429,603435,603439,603444,603448,603456,603458,603459,603466,603468,603477,603486,603488,603489,603496,603499,603500,603501,603505,603506,603507,603508,603511,603515,603516,603517,603518,603519,603520,603527,603528,603529,603530,603533,603535,603536,603538,603551,603556,603557,603558,603559,603565,603566,603567,603568,603569,603577,603578,603579,603580,603583,603585,603586,603587,603588,603589,603590,603595,603596,603598,603599,603600,603601,603602,603605,603606,603607,603608,603609,603610,603611,603612,603613,603615,603616,603617,603618,603619,603626,603628,603629,603630,603633,603636,603637,603638,603639,603648,603650,603655,603656,603657,603658,603659,603660,603661,603662,603663,603665,603666,603667,603668,603669,603676,603677,603678,603679,603680,603681,603682,603683,603685,603686,603687,603688,603689,603690,603693,603696,603697,603698,603699,603700,603701,603703,603706,603707,603708,603709,603711,603712,603713,603716,603717,603718,603719,603721,603722,603725,603726,603727,603728,603729,603730,603733,603737,603738,603739,603755,603757,603758,603759,603766,603767,603768,603773,603776,603777,603778,603779,603786,603787,603788,603789,603790,603797,603798,603799,603800,603801,603803,603806,603808,603809,603810,603811,603813,603815,603816,603817,603818,603819,603822,603823,603825,603826,603828,603829,603833,603836,603838,603839,603843,603848,603855,603856,603858,603859,603860,603861,603863,603866,603867,603868,603869,603871,603876,603877,603878,603879,603880,603881,603882,603883,603885,603886,603887,603888,603889,603890,603893,603895,603896,603897,603898,603899,603900,603901,603903,603906,603908,603909,603912,603915,603916,603917,603918,603919,603920,603922,603926,603927,603928,603929,603931,603933,603936,603937,603938,603939,603948,603949,603950,603955,603956,603958,603959,603960,603966,603967,603968,603969,603970,603976,603977,603978,603979,603980,603982,603983,603985,603986,603987,603988,603989,603990,603991,603992,603993,603995,603997,603998,603999,605001,605003,605005,605006,605007,605008,605009,605011,605016,605018,605020,605028,605033,605050,605055,605056,605058,605060,605066,605068,605069,605077,605080,605086,605088,605089,605090,605098,605099,605100,605108,605111,605116,605117,605118,605122,605123,605128,605133,605136,605138,605151,605155,605158,605162,605166,605167,605168,605169,605177,605178,605179,605180,605183,605186,605188,605189,605196,605198,605199,605208,605218,605222,605228,605255,605258,605259,605266,605268,605277,605286,605287,605288,605289,605296,605298,605299,605300,605303,605305,605318,605319,605333,605336,605337,605338,605339,605358,605365,605366,605368,605369,605376,605377,605378,605388,605389,605398,605399,605488,605499,605500,605507,605555,605566,605567,605577,605580,605588,605589,605598,605599,688001,688002,688003,688004,688005,688006,688007,688008,688009,688010,688011,688012,688013,688015,688016,688017,688018,688019,688020,688021,688022,688023,688025,688026,688027,688028,688029,688030,688031,688032,688033,688035,688036,688037,688038,688039,688041,688045,688046,688047,688048,688049,688050,688051,688052,688053,688055,688056,688057,688058,688059,688060,688061,688062,688063,688065,688066,688067,688068,688069,688070,688071,688072,688073,688075,688076,688077,688078,688079,688080,688081,688082,688083,688084,688085,688087,688088,688089,688090,688091,688092,688093,688095,688096,688097,688098,688099,688100,688101,688102,688103,688105,688106,688107,688108,688109,688110,688111,688112,688113,688114,688115,688116,688117,688118,688119,688120,688121,688122,688123,688125,688126,688127,688128,688129,688130,688131,688132,688133,688135,688136,688137,688138,688139,688141,688143,688146,688147,688148,688150,688151,688152,688153,688155,688156,688157,688158,688159,688160,688161,688162,688163,688165,688166,688167,688168,688169,688170,688171,688172,688173,688175,688176,688177,688178,688179,688180,688181,688182,688183,688184,688185,688186,688187,688188,688189,688190,688191,688192,688193,688195,688196,688197,688198,688199,688200,688201,688202,688203,688205,688206,688207,688208,688209,688210,688211,688212,688213,688215,688216,688217,688218,688219,688220,688221,688222,688223,688225,688226,688227,688228,688229,688230,688231,688232,688233,688234,688235,688236,688237,688238,688239,688244,688246,688247,688248,688249,688251,688252,688253,688255,688256,688257,688258,688259,688260,688261,688262,688265,688266,688267,688268,688269,688270,688271,688272,688273,688275,688276,688277,688278,688279,688280,688281,688282,688283,688285,688286,688288,688289,688290,688291,688292,688293,688295,688296,688297,688298,688299,688300,688301,688302,688303,688305,688306,688307,688308,688309,688310,688311,688312,688313,688314,688315,688316,688317,688318,688319,688320,688321,688322,688323,688325,688326,688327,688328,688329,688330,688331,688332,688333,688334,688335,688336,688337,688338,688339,688343,688345,688347,688348,688349,688350,688351,688352,688353,688355,688356,688357,688358,688359,688360,688361,688362,688363,688365,688366,688367,688368,688369,688370,688371,688372,688373,688375,688376,688377,688378,688379,688380,688381,688382,688383,688385,688386,688387,688388,688389,688390,688391,688392,688393,688395,688396,688398,688399,688400,688401,688403,688408,688409,688410,688411,688416,688418,688419,688420,688425,688426,688428,688429,688432,688433,688435,688439,688443,688448,688449,688450,688455,688456,688458,688459,688466,688468,688469,688472,688475,688478,688479,688480,688484,688485,688486,688488,688489,688496,688498,688499,688500,688501,688502,688503,688505,688506,688507,688508,688509,688510,688511,688512,688513,688515,688516,688517,688518,688519,688520,688521,688522,688523,688525,688526,688528,688529,688530,688531,688533,688535,688536,688538,688539,688543,688545,688548,688549,688550,688551,688552,688553,688556,688557,688558,688559,688560,688561,688562,688563,688565,688566,688567,688568,688569,688570,688571,688573,688575,688576,688577,688578,688579,688580,688581,688582,688583,688584,688585,688586,688588,688589,688590,688591,688592,688593,688595,688596,688597,688598,688599,688600,688601,688602,688603,688605,688606,688607,688608,688609,688610,688611,688612,688613,688615,688616,688617,688618,688619,688620,688621,688622,688623,688625,688626,688627,688628,688629,688630,688631,688633,688635,688636,688638,688639,688646,688648,688651,688652,688653,688655,688656,688657,688658,688659,688660,688661,688662,688663,688665,688667,688668,688669,688670,688671,688676,688677,688678,688679,688680,688681,688682,688683,688685,688686,688687,688689,688690,688691,688692,688693,688695,688696,688697,688698,688699,688700,688701,688702,688707,688708,688709,688710,688711,688712,688716,688717,688718,688719,688720,688721,688722,688726,688727,688728,688729,688733,688737,688739,688750,688755,688757,688758,688759,688765,688766,688767,688768,688772,688775,688776,688777,688778,688779,688781,688783,688785,688786,688787,688788,688789,688790,688793,688795,688796,688797,688798,688799,688800,688801,688802,688805,688806,688807,688808,688809,688811,688813,688816,688818,688819,688820,688825,688826,688828,688835,688836,688981,689009,000001,000002,000006,000007,000008,000009,000010,000011,000012,000014,000016,000017,000019,000020,000021,000025,000026,000027,000028,000029,000030,000031,000032,000034,000035,000036,000037,000039,000042,000045,000048,000049,000050,000055,000056,000058,000059,000060,000061,000062,000063,000065,000066,000068,000069,000070,000078,000088,000089,000090,000096,000099,000100,000151,000153,000155,000156,000157,000158,000159,000166,000301,000333,000338,000400,000401,000402,000403,000404,000407,000408,000409,000410,000411,000415,000417,000419,000420,000421,000422,000423,000425,000426,000428,000429,000430,000488,000498,000501,000503,000504,000505,000506,000507,000509,000510,000513,000514,000516,000517,000518,000519,000520,000521,000523,000524,000525,000526,000528,000529,000530,000531,000532,000533,000534,000536,000537,000538,000539,000541,000543,000544,000545,000546,000547,000548,000550,000551,000552,000553,000554,000555,000557,000558,000559,000560,000561,000563,000564,000565,000566,000567,000568,000570,000571,000572,000573,000576,000581,000582,000586,000589,000590,000591,000592,000593,000595,000596,000597,000598,000599,000600,000601,000603,000605,000607,000608,000609,000610,000612,000615,000617,000619,000620,000623,000625,000626,000628,000629,000630,000631,000632,000633,000635,000636,000637,000639,000650,000651,000652,000655,000656,000657,000659,000661,000663,000665,000668,000669,000670,000672,000676,000677,000678,000679,000680,000681,000682,000683,000685,000686,000688,000690,000691,000692,000695,000697,000698,000700,000701,000702,000703,000705,000707,000708,000709,000710,000711,000712,000713,000715,000716,000717,000718,000719,000720,000721,000722,000723,000725,000726,000727,000728,000729,000731,000733,000735,000736,000737,000738,000739,000750,000751,000752,000753,000755,000756,000757,000758,000759,000761,000762,000766,000767,000768,000776,000777,000778,000779,000782,000783,000785,000786,000788,000789,000790,000791,000792,000793,000795,000796,000797,000798,000799,000800,000801,000802,000803,000807,000809,000810,000811,000812,000813,000815,000816,000818,000819,000820,000821,000822,000823,000825,000826,000828,000829,000830,000831,000833,000837,000838,000839,000848,000850,000852,000856,000858,000859,000860,000862,000863,000868,000869,000875,000876,000877,000878,000880,000881,000882,000883,000885,000886,000887,000888,000889,000890,000892,000893,000895,000897,000898,000899,000900,000901,000902,000903,000905,000906,000908,000909,000910,000911,000912,000913,000915,000917,000919,000920,000921,000922,000923,000925,000926,000927,000928,000929,000930,000931,000932,000933,000935,000936,000937,000938,000948,000949,000950,000951,000952,000953,000955,000957,000958,000959,000960,000962,000963,000965,000966,000967,000968,000969,000970,000972,000973,000975,000977,000978,000980,000981,000983,000985,000987,000988,000989,000990,000993,000995,000997,000998,000999,001201,001202,001203,001205,001206,001207,001208,001209,001210,001211,001212,001213,001215,001216,001217,001218,001219,001220,001221,001222,001223,001225,001226,001227,001228,001229,001230,001231,001232,001233,001234,001236,001237,001238,001239,001248,001255,001256,001257,001258,001259,001260,001266,001267,001268,001269,001270,001277,001278,001279,001280,001282,001283,001285,001286,001287,001288,001289,001296,001298,001299,001300,001301,001306,001308,001309,001311,001312,001313,001314,001316,001317,001318,001319,001322,001323,001324,001325,001326,001328,001330,001331,001332,001333,001335,001336,001337,001338,001339,001356,001358,001359,001360,001365,001366,001367,001368,001369,001373,001376,001378,001379,001380,001382,001386,001387,001388,001389,001390,001391,001393,001395,001396,001399,001400,001696,001872,001896,001914,001965,001979,002001,002003,002004,002005,002006,002007,002008,002009,002010,002011,002012,002014,002015,002016,002017,002019,002020,002021,002022,002023,002024,002025,002026,002027,002028,002029,002030,002031,002032,002033,002034,002035,002036,002037,002038,002039,002040,002041,002042,002043,002044,002045,002046,002047,002048,002049,002050,002051,002052,002053,002054,002055,002056,002057,002058,002059,002060,002061,002062,002063,002064,002065,002066,002067,002068,002069,002072,002073,002074,002075,002076,002077,002078,002079,002080,002081,002082,002083,002084,002085,002086,002088,002090,002091,002092,002093,002094,002095,002096,002097,002098,002099,002100,002101,002102,002103,002104,002105,002106,002107,002108,002109,002110,002111,002112,002114,002115,002116,002117,002119,002120,002121,002122,002123,002124,002125,002126,002127,002128,002129,002130,002131,002132,002133,002134,002135,002136,002137,002138,002139,002140,002141,002142,002144,002145,002146,002148,002149,002150,002151,002152,002153,002154,002155,002156,002157,002158,002159,002160,002161,002162,002163,002164,002165,002166,002167,002168,002169,002170,002171,002172,002173,002174,002175,002176,002177,002178,002179,002180,002181,002182,002183,002184,002185,002186,002187,002188,002189,002190,002191,002192,002193,002194,002195,002196,002197,002198,002199,002200,002201,002202,002203,002204,002205,002206,002207,002208,002209,002210,002211,002212,002213,002214,002215,002216,002217,002218,002219,002221,002222,002223,002224,002225,002226,002227,002228,002229,002230,002232,002233,002234,002235,002236,002237,002238,002239,002240,002241,002242,002243,002244,002245,002246,002247,002248,002249,002250,002251,002252,002253,002254,002255,002256,002258,002259,002261,002262,002263,002264,002265,002266,002267,002268,002269,002270,002271,002272,002273,002274,002275,002276,002277,002278,002279,002281,002282,002283,002284,002285,002286,002287,002289,002290,002291,002292,002293,002294,002295,002296,002297,002298,002299,002300,002301,002302,002303,002304,002305,002306,002307,002309,002310,002311,002312,002313,002314,002315,002316,002317,002318,002319,002320,002321,002322,002323,002324,002326,002327,002328,002329,002330,002331,002332,002333,002334,002335,002337,002338,002339,002340,002342,002343,002344,002345,002346,002347,002348,002349,002350,002351,002352,002353,002354,002355,002356,002357,002358,002360,002361,002362,002363,002364,002365,002366,002367,002368,002369,002370,002371,002372,002373,002374,002375,002376,002377,002378,002379,002380,002381,002382,002383,002384,002385,002386,002387,002388,002389,002390,002391,002392,002393,002394,002395,002396,002397,002398,002399,002400,002401,002402,002403,002404,002405,002406,002407,002408,002409,002410,002412,002413,002414,002415,002416,002418,002419,002420,002421,002422,002423,002424,002425,002426,002427,002428,002429,002430,002431,002432,002434,002436,002437,002438,002439,002440,002441,002442,002443,002444,002445,002446,002448,002449,002451,002452,002453,002454,002455,002456,002457,002458,002459,002460,002461,002462,002463,002465,002466,002467,002468,002469,002470,002471,002472,002474,002475,002476,002478,002479,002480,002481,002482,002483,002484,002485,002486,002487,002488,002489,002490,002491,002492,002493,002494,002495,002496,002497,002498,002500,002501,002506,002507,002508,002510,002511,002512,002513,002514,002515,002516,002517,002518,002519,002520,002521,002522,002523,002524,002526,002527,002528,002529,002530,002531,002532,002533,002534,002535,002536,002537,002538,002539,002540,002541,002542,002543,002544,002545,002546,002547,002548,002549,002550,002551,002552,002553,002554,002555,002556,002557,002558,002559,002560,002561,002562,002563,002564,002565,002566,002567,002568,002569,002570,002571,002572,002573,002574,002575,002576,002577,002578,002579,002580,002581,002582,002583,002584,002585,002586,002587,002588,002589,002590,002591,002592,002593,002594,002595,002596,002597,002598,002599,002600,002601,002602,002603,002605,002606,002607,002608,002609,002611,002612,002613,002614,002615,002616,002617,002620,002622,002623,002624,002625,002626,002627,002628,002629,002630,002631,002632,002633,002634,002635,002636,002637,002638,002639,002640,002641,002642,002643,002644,002645,002646,002647,002648,002649,002650,002651,002652,002653,002654,002655,002656,002657,002658,002659,002660,002661,002662,002663,002664,002666,002667,002668,002669,002670,002671,002672,002673,002674,002675,002676,002677,002678,002679,002681,002682,002683,002685,002686,002687,002688,002689,002690,002691,002692,002693,002694,002695,002696,002697,002698,002700,002701,002702,002703,002705,002706,002707,002708,002709,002712,002713,002714,002715,002716,002717,002718,002719,002721,002722,002723,002724,002725,002726,002727,002728,002729,002730,002731,002732,002733,002734,002735,002736,002737,002738,002739,002741,002742,002743,002745,002746,002747,002748,002749,002752,002753,002755,002756,002757,002758,002759,002760,002761,002762,002763,002765,002766,002767,002768,002769,002771,002772,002773,002774,002775,002777,002778,002779,002780,002782,002783,002785,002786,002787,002788,002789,002790,002791,002792,002793,002795,002796,002797,002798,002799,002800,002801,002802,002803,002805,002806,002807,002809,002810,002811,002812,002813,002815,002816,002817,002818,002819,002820,002821,002822,002823,002824,002825,002826,002827,002828,002829,002830,002831,002832,002833,002835,002836,002837,002838,002839,002840,002841,002842,002843,002845,002846,002847,002848,002849,002850,002851,002852,002853,002855,002856,002857,002858,002859,002860,002861,002862,002863,002864,002865,002866,002867,002868,002869,002870,002871,002872,002873,002875,002876,002877,002878,002879,002880,002881,002882,002883,002884,002885,002886,002887,002888,002889,002890,002891,002892,002893,002895,002896,002897,002899,002900,002901,002902,002903,002905,002906,002907,002908,002909,002910,002911,002912,002913,002915,002916,002917,002918,002919,002920,002921,002922,002923,002925,002926,002927,002928,002929,002930,002931,002932,002933,002935,002936,002937,002938,002939,002940,002941,002942,002943,002945,002946,002947,002948,002949,002950,002951,002952,002953,002955,002956,002957,002958,002959,002960,002961,002962,002963,002965,002966,002967,002968,002969,002970,002971,002972,002973,002975,002976,002977,002978,002979,002980,002981,002982,002983,002984,002985,002986,002987,002988,002989,002990,002991,002992,002993,002995,002996,002997,002998,002999,003000,003001,003002,003003,003004,003005,003006,003007,003008,003009,003010,003011,003012,003013,003015,003016,003017,003018,003019,003020,003021,003022,003023,003025,003026,003027,003028,003029,003030,003031,003032,003033,003035,003036,003037,003038,003039,003040,003041,003042,003043,003816,300001,300002,300003,300004,300005,300006,300007,300008,300009,300010,300011,300012,300013,300014,300015,300016,300017,300018,300019,300020,300021,300022,300024,300025,300026,300027,300030,300031,300032,300033,300034,300035,300036,300037,300039,300040,300041,300042,300043,300044,300045,300046,300047,300048,300049,300050,300051,300052,300053,300054,300055,300056,300057,300058,300059,300061,300062,300063,300065,300066,300067,300068,300069,300070,300071,300072,300073,300074,300075,300076,300077,300078,300079,300080,300081,300082,300083,300084,300085,300086,300087,300088,300091,300092,300093,300094,300095,300096,300097,300098,300099,300100,300101,300102,300103,300105,300106,300107,300109,300110,300111,300112,300113,300115,300118,300119,300120,300121,300122,300123,300124,300125,300126,300127,300128,300129,300130,300131,300132,300133,300134,300135,300136,300137,300138,300139,300140,300141,300142,300143,300144,300145,300146,300147,300148,300149,300150,300151,300152,300153,300154,300155,300157,300158,300159,300160,300161,300162,300163,300164,300165,300166,300167,300168,300169,300170,300171,300172,300173,300174,300175,300176,300177,300179,300180,300181,300182,300183,300184,300185,300187,300188,300189,300190,300191,300192,300193,300194,300195,300196,300197,300198,300199,300200,300201,300203,300204,300205,300206,300207,300209,300210,300211,300212,300213,300214,300215,300217,300218,300219,300220,300221,300222,300223,300224,300225,300226,300227,300228,300229,300230,300231,300232,300233,300234,300235,300236,300237,300238,300239,300240,300241,300242,300243,300244,300245,300246,300247,300248,300249,300250,300251,300252,300253,300254,300255,300256,300257,300258,300259,300260,300261,300263,300264,300265,300266,300267,300268,300269,300270,300271,300272,300274,300275,300276,300277,300278,300279,300281,300283,300284,300285,300286,300287,300288,300289,300290,300291,300292,300293,300294,300295,300296,300298,300299,300300,300301,300302,300303,300304,300305,300306,300307,300308,300310,300311,300313,300314,300315,300316,300317,300318,300319,300320,300321,300322,300323,300324,300326,300327,300328,300329,300331,300332,300333,300334,300335,300337,300338,300339,300340,300341,300342,300343,300345,300346,300347,300348,300349,300350,300351,300352,300353,300354,300355,300357,300358,300359,300360,300363,300364,300365,300366,300368,300369,300370,300371,300373,300374,300375,300376,300377,300378,300380,300381,300382,300383,300384,300385,300386,300387,300388,300389,300390,300393,300394,300395,300396,300397,300398,300399,300400,300401,300402,300403,300404,300405,300406,300407,300408,300409,300410,300411,300412,300413,300414,300415,300416,300417,300418,300419,300420,300421,300422,300423,300424,300425,300426,300427,300428,300429,300430,300432,300433,300434,300435,300436,300437,300438,300439,300440,300441,300442,300443,300444,300445,300446,300447,300448,300449,300450,300451,300452,300453,300454,300455,300456,300457,300458,300459,300460,300461,300462,300463,300464,300465,300466,300467,300468,300469,300470,300471,300472,300473,300474,300475,300476,300477,300478,300479,300480,300481,300482,300483,300484,300485,300486,300487,300488,300489,300490,300491,300492,300493,300494,300496,300497,300498,300499,300500,300501,300502,300503,300504,300505,300506,300507,300508,300509,300510,300511,300512,300513,300514,300515,300516,300517,300518,300519,300520,300521,300522,300523,300525,300527,300528,300529,300530,300531,300532,300533,300534,300535,300536,300537,300538,300539,300540,300541,300542,300543,300545,300546,300547,300548,300549,300550,300551,300552,300553,300554,300555,300556,300557,300558,300559,300560,300561,300562,300563,300564,300565,300566,300567,300568,300569,300570,300571,300572,300573,300575,300576,300577,300578,300579,300580,300581,300582,300583,300584,300585,300586,300587,300588,300589,300590,300591,300592,300593,300594,300595,300596,300597,300598,300599,300600,300601,300602,300603,300604,300605,300606,300607,300608,300609,300610,300611,300612,300613,300614,300615,300616,300617,300618,300619,300620,300621,300622,300623,300624,300625,300626,300627,300628,300629,300631,300632,300633,300634,300635,300636,300637,300638,300639,300640,300641,300642,300643,300644,300645,300647,300648,300649,300650,300651,300652,300653,300654,300655,300656,300657,300658,300659,300660,300661,300662,300663,300664,300665,300666,300667,300668,300669,300670,300671,300672,300673,300674,300675,300676,300677,300678,300679,300680,300681,300682,300683,300684,300685,300686,300687,300688,300689,300690,300691,300692,300693,300694,300695,300696,300697,300698,300699,300700,300701,300702,300703,300705,300706,300707,300708,300709,300710,300711,300712,300713,300715,300716,300717,300718,300719,300720,300721,300722,300723,300724,300725,300726,300727,300729,300730,300731,300732,300733,300735,300736,300737,300738,300739,300740,300741,300743,300745,300746,300747,300748,300749,300750,300751,300752,300753,300755,300756,300757,300758,300759,300760,300761,300762,300763,300765,300766,300767,300768,300769,300770,300771,300772,300773,300774,300775,300776,300777,300778,300779,300780,300781,300782,300783,300784,300785,300786,300787,300788,300789,300790,300791,300792,300793,300795,300796,300797,300798,300800,300801,300802,300803,300804,300805,300806,300807,300808,300809,300810,300811,300812,300813,300814,300815,300816,300817,300818,300819,300820,300821,300822,300823,300824,300825,300826,300827,300828,300829,300830,300831,300832,300833,300834,300835,300836,300837,300838,300839,300840,300841,300842,300843,300844,300845,300846,300847,300848,300849,300850,300851,300852,300853,300854,300855,300856,300857,300858,300859,300860,300861,300862,300863,300864,300865,300866,300867,300868,300869,300870,300871,300872,300873,300875,300876,300877,300878,300879,300880,300881,300882,300883,300884,300885,300886,300887,300888,300889,300890,300891,300892,300893,300894,300895,300896,300897,300898,300899,300900,300901,300902,300903,300904,300905,300906,300907,300908,300909,300910,300911,300912,300913,300915,300916,300917,300918,300919,300920,300921,300922,300923,300925,300926,300927,300928,300929,300930,300931,300932,300933,300935,300936,300937,300938,300939,300940,300941,300942,300943,300945,300946,300947,300948,300949,300950,300951,300952,300953,300955,300956,300957,300958,300959,300960,300961,300962,300963,300964,300965,300966,300967,300968,300969,300970,300971,300972,300973,300975,300976,300977,300978,300979,300980,300981,300982,300983,300984,300985,300986,300987,300988,300989,300990,300991,300992,300993,300994,300995,300996,300997,300998,300999,301000,301001,301002,301003,301004,301005,301006,301007,301008,301009,301010,301011,301012,301013,301015,301016,301017,301018,301019,301020,301021,301022,301023,301024,301025,301026,301027,301028,301029,301030,301031,301032,301033,301035,301036,301037,301038,301039,301040,301041,301042,301043,301045,301046,301047,301048,301049,301050,301051,301052,301053,301055,301056,301057,301058,301059,301060,301061,301062,301063,301065,301066,301067,301068,301069,301070,301071,301072,301073,301075,301076,301077,301078,301079,301080,301081,301082,301083,301085,301086,301087,301088,301089,301090,301091,301092,301093,301095,301096,301097,301098,301099,301100,301101,301102,301103,301105,301106,301107,301108,301109,301110,301111,301112,301113,301115,301116,301117,301118,301119,301120,301121,301122,301123,301125,301126,301127,301128,301129,301130,301131,301132,301133,301135,301136,301137,301138,301139,301141,301148,301149,301150,301151,301152,301153,301155,301156,301157,301158,301159,301160,301161,301162,301163,301165,301166,301167,301168,301169,301170,301171,301172,301173,301175,301176,301177,301178,301179,301180,301181,301182,301183,301185,301186,301187,301188,301189,301190,301191,301192,301193,301195,301196,301197,301198,301199,301200,301201,301202,301203,301205,301206,301207,301208,301209,301210,301211,301212,301213,301215,301216,301217,301218,301219,301220,301221,301222,301223,301225,301226,301227,301228,301229,301230,301231,301232,301233,301234,301235,301236,301237,301238,301239,301246,301248,301251,301252,301255,301256,301257,301258,301259,301260,301261,301262,301263,301265,301266,301267,301268,301269,301270,301272,301273,301275,301276,301277,301278,301279,301280,301281,301282,301283,301285,301286,301287,301288,301289,301290,301291,301292,301293,301295,301296,301297,301298,301299,301300,301301,301302,301303,301305,301306,301307,301308,301309,301310,301311,301312,301313,301314,301315,301316,301317,301318,301319,301320,301321,301322,301323,301325,301326,301327,301328,301329,301330,301331,301332,301333,301335,301336,301337,301338,301339,301345,301348,301349,301353,301355,301356,301357,301358,301359,301360,301361,301362,301363,301365,301366,301367,301368,301369,301370,301371,301372,301373,301376,301377,301378,301379,301380,301381,301382,301383,301386,301387,301388,301389,301390,301391,301392,301393,301395,301396,301397,301398,301399,301408,301413,301418,301419,301421,301428,301429,301439,301446,301448,301449,301456,301458,301459,301468,301469,301479,301486,301487,301488,301489,301491,301498,301499,301500,301501,301502,301503,301505,301507,301508,301509,301510,301511,301512,301513,301515,301516,301517,301518,301519,301520,301522,301525,301526,301528,301529,301531,301533,301535,301536,301538,301539,301548,301550,301551,301552,301555,301556,301557,301558,301559,301560,301563,301565,301566,301567,301568,301571,301575,301577,301578,301580,301581,301583,301584,301585,301586,301587,301588,301589,301590,301591,301592,301595,301596,301598,301599,301600,301601,301602,301603,301606,301607,301608,301609,301611,301613,301616,301617,301618,301622,301626,301628,301629,301630,301631,301632,301633,301636,301638,301655,301656,301658,301662,301665,301666,301667,301668,301669,301677,301678,301680,301682,301683,301687,301688,301689,301696,301697,301699,301707,301717,302132";
+
+/* ---------- 配置 ---------- */
+const CFG = {
+  snapFast: 4000, snapIdle: 30000, snapClosed: 300000, // 快照轮询
+  minuteGap: 4000,                                     // 分时轮转间隔
+  thsGap: 60000,                                       // 同花顺主源轮询
+  scanGap: 60000,                                      // 全市场扫描（每5分钟自动刷新）
+  mktGap: 30000,                                       // 市场状态
+  batch: 450,                                          // 每批代码数
+  batchFloor: 60,                                      // 批量自动对折的下限
+  batchDelay: 90,                                      // 批次间隔 ms
+  minScan: 800                                         // 有效扫描的最小只数（低于视为数据未就绪）
+};
+/* ⚠️ 浏览器 fetch 对 URL 长度有限制：实测 5741 字符可用、5851 字符报 Failed to fetch。
+   每只代码在 URL 中占 11 字符（s_sh600000,），故 batch 上限约 520；取 450 留安全余量。*/
+const IDX_CORE = ['sh000001', 'sz399106', 'bj899050', 'sz399006', 'sh000688'];
+const CARD_DEF = [
+  { key: 'thsA', name: '同花顺全A(沪深)', kind: 'thsIdx', tag: '883421 官方' },
+  { key: 'avg',  name: '平均股价',  kind: 'calc', unit: '元', tag: '800005 官方' },
+  { key: 'sh000001', name: '上证指数', kind: 'idx' },
+  { key: 'sz399006', name: '创业板指', kind: 'idx' },
+  { key: 'bj899050', name: '北证50',  kind: 'idx', tag: '899050' },
+  { key: 'sh000688', name: '科创50',   kind: 'idx' }
+];
+
+/* ---------- 状态 ---------- */
+const S = {
+  snap: {},          // code -> {name,price,prev,chg,pct,vol,amt,time}
+  minute: {},        // code -> {bars:[{t,p,v,a}], prec}
+  hist: {},          // code -> [{date, bars:[...]}]
+  ths: null,         // 同花顺主源 {time, up,dn,fl,zt,dt,suspend,curve:[{ts,up,dn,zt,dt}]}
+  lb: null,          // 连板高度 {h:最高真连板数(仅X天Y板且X==Y), date, time}（同花顺涨停池）
+  thsA: null,        // 同花顺全A指数 883421 实时快照 {time,price,pct,prev,up,dn,total,amt,trend:[{t,p,avg}],prevTrend,prevAvg,trendDate}
+  emAvg: null,       // 东财 A股平均股价 800005 官方 {time,preClose,points:[{t:'0930',p,avg}]}
+  scan: null,        // 腾讯校准扫描 {time, up,dn,fl,zt,dt,list:[],eq,dist:[],total}
+  eqCurve: [],       // [{t, v}]
+  mkt: '',           // 市场状态文本
+  health: {}
+};
+
+/* ---------- 工具 ---------- */
+const $ = id => document.getElementById(id);
+const pad = n => String(n).padStart(2, '0');
+const fmt2 = (v, d = 2) => (v == null || isNaN(v)) ? '--' : Number(v).toFixed(d);
+const fmtInt = v => (v == null || isNaN(v)) ? '--' : Math.round(v).toLocaleString('en-US');
+const sign = v => v > 0 ? '+' : '';
+function fmtMoney(yi) { // 输入：亿元
+  if (yi == null || isNaN(yi)) return '--';
+  if (yi >= 10000) return (yi / 10000).toFixed(2) + '万亿';
+  return yi.toFixed(0) + '亿';
+}
+function fmtAmtShort(yuan) { // 输入：元
+  if (yuan == null || isNaN(yuan)) return '--';
+  const yi = yuan / 1e8;
+  if (yi >= 10000) return (yi / 10000).toFixed(2) + '<small>万亿</small>';
+  return yi.toFixed(0) + '<small>亿</small>';
+}
+const cls = v => v > 0 ? 'u' : v < 0 ? 'd' : 'f';
+const bj = t => `background:${t>0?'#ff4444':t<0?'#00cc66':'#8b93a7'}`;
+function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+
+async function fetchText(url, gbk, referer, timeoutMs = 8000) {
+  const t0 = performance.now();
+  const ctrl = new AbortController();
+  const tid = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    const r = await fetch(url, { cache: 'no-store', signal: ctrl.signal, ...(referer ? { headers: { 'Referer': referer } } : {}) });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const buf = await r.arrayBuffer();
+    return { txt: new TextDecoder(gbk ? 'gbk' : 'utf-8').decode(buf), ms: Math.round(performance.now() - t0) };
+  } catch (e) {
+    if (e.name === 'AbortError') throw new Error('请求超时' + (timeoutMs / 1000) + 's');
+    throw e;
+  } finally { clearTimeout(tid); }
+}
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+function lamp(id, ok, tip) {
+  const el = $('lp-' + id); if (!el) return;
+  const d = el.querySelector('.dot');
+  d.className = 'dot ' + (ok === true ? 'ok' : ok === false ? 'err' : 'wait');
+  if (tip) el.title = tip;
+}
+function markHealth(k, ok, note) {
+  S.health[k] = { ok, note, t: new Date() };
+  lamp(k, ok, note || '');
+}
+
+/* ---------- 交易时段 ---------- */
+function phase(now = new Date()) {
+  const wd = now.getDay(), m = now.getHours() * 60 + now.getMinutes();
+  if (wd === 0 || wd === 6) return 'weekend';
+  if (m >= 555 && m < 565) return 'auction';   // 9:15-9:25 集合竞价
+  if (m >= 565 && m < 570) return 'preopen';   // 9:25-9:30
+  if (m >= 570 && m <= 690) return 'am';       // 9:30-11:30
+  if (m > 690 && m < 780) return 'noon';       // 午休
+  if (m >= 780 && m <= 900) return 'pm';       // 13:00-15:00
+  return m < 555 ? 'pre' : 'closed';
+}
+const isLive = p => p === 'am' || p === 'pm' || p === 'auction';
+const PHASE_TXT = { auction: '集合竞价', preopen: '即将开盘', am: '交易中', noon: '午间休市', pm: '交易中', closed: '已收盘', pre: '未开盘', weekend: '周末休市' };
+function phaseClass(p) {
+  if (p === 'am' || p === 'pm') return 'b-open';
+  if (p === 'auction' || p === 'preopen' || p === 'pre') return 'b-auction';
+  if (p === 'noon') return 'b-noon';
+  return 'b-closed';
+}
+/** 当前时刻对应的分时 bar 下标（0=09:30, 120=11:30, 121=13:00, 241=15:00） */
+function barIdx(now = new Date()) {
+  const m = now.getHours() * 60 + now.getMinutes();
+  if (m < 570) return -1;
+  if (m <= 690) return m - 570;
+  if (m < 780) return 120;
+  if (m <= 900) return 121 + (m - 780);
+  return 241;
+}
+const barLabel = i => i <= 120 ? (9 * 60 + 30 + i) : (13 * 60 + (i - 121));
+
+/* =========================================================================
+   1. 指数快照
+   ========================================================================= */
+async function pullSnap() {
+  const url = 'https://qt.gtimg.cn/q=' + IDX_CORE.join(',');
+  try {
+    const { txt, ms } = await fetchText(url, true);
+    txt.split(';').forEach(line => {
+      const m = line.match(/v_([a-z]{2}\d{6})="([^"]*)"/);
+      if (!m) return;
+      const f = m[2].split('~');
+      if (f.length < 40) return;
+      S.snap[m[1]] = {
+        code: m[1], name: f[1], price: +f[3], prev: +f[4], open: +f[5],
+        vol: +f[6], time: f[30], chg: +f[31], pct: +f[32],
+        high: +f[33], low: +f[34], amt: +f[37]   // 万元
+      };
+    });
+    const t = S.snap['sh000001'];
+    if (t && t.time && t.time.length >= 14) {
+      $('dataTime').textContent = `${t.time.slice(8, 10)}:${t.time.slice(10, 12)}:${t.time.slice(12, 14)}`;
+    }
+    markHealth('snap', true, `最近成功 ${new Date().toLocaleTimeString('zh-CN')} · ${ms}ms`);
+    return true;
+  } catch (e) {
+    markHealth('snap', false, '指数快照失败：' + e.message);
+    return false;
+  }
+}
+
+/* =========================================================================
+   2. 分时（今日）
+   ========================================================================= */
+function parseMinuteBars(arr) {
+  const out = [];
+  for (const s of arr) {
+    const f = s.split(' ');
+    /* 北证50(bj899050) 每条仅3段：时间/价/累计量（无累计额段），此前 f.length<4 全被过滤导致"暂无分时数据" */
+    if (f.length < 3) continue;
+    out.push({ t: f[0], p: +f[1], v: +f[2], a: f.length > 3 ? +f[3] : 0 });  // 量(手)、额(元) 均为累计；无额段时 a=0
+  }
+  return out;
+}
+async function pullMinute(code) {
+  try {
+    const { txt, ms } = await fetchText(`https://web.ifzq.gtimg.cn/appstock/app/minute/query?code=${code}`);
+    const j = JSON.parse(txt);
+    const node = j && j.data && j.data[code];
+    if (!node) throw new Error('无数据');
+    const arr = (node.data && node.data.data) || [];
+    S.minute[code] = { bars: parseMinuteBars(arr), prec: +(node.qt && node.qt[code] ? node.qt[code][4] : 0), _okAt: Date.now() };
+    markHealth('min', true, `最近成功 ${new Date().toLocaleTimeString('zh-CN')} · ${code} ${S.minute[code].bars.length}根 · ${ms}ms`);
+    return true;
+  } catch (e) {
+    markHealth('min', false, '分时失败：' + e.message);
+    return false;
+  }
+}
+/* ---------- 东财官方 A股平均股价 800005（secid=47.800005）----------
+   trends2 单请求带回：preClose 昨收 + 241 点分时（时间,开,现价,高,低,量,额,均价）
+   CORS 允许 * 且无 Referer 要求，file:// 可直连；官方现价含全部沪深A股（含北交所不明确，以东财口径为准） */
+const EM_AVG_SECID = '47.800005';
+async function pullEmAvg() {
+  try {
+    const { txt, ms } = await fetchText(`https://push2delay.eastmoney.com/api/qt/stock/trends2/get?secid=${EM_AVG_SECID}&fields1=f1,f2,f3,f4,f5,f6,f7,f8,f9,f10,f11,f12,f13,f17&fields2=f51,f52,f53,f54,f55,f56,f57,f58&iscr=0&ndays=1`);
+    const j = JSON.parse(txt);
+    const data = j && j.data;
+    if (!data || !Array.isArray(data.trends) || !data.trends.length) throw new Error('无数据');
+    const points = data.trends.map(row => {
+      const f = String(row).split(',');
+      return { t: f[0].slice(11, 13) + f[0].slice(14, 16), p: +f[2], avg: +f[7] };   // '2026-09-14 09:30' → '0930'
+    }).filter(o => o.p > 0);
+    if (!points.length) throw new Error('分时点全无效');
+    S.emAvg = { time: new Date(), preClose: +data.preClose || 0, points };
+    markHealth('em', true, `最近成功 ${new Date().toLocaleTimeString('zh-CN')} · ${points.length}点 · ${ms}ms`);
+    return true;
+  } catch (e) {
+    markHealth('em', false, '东财均价失败：' + e.message);
+    return false;
+  }
+}
+/** 东财平均股价：实时价（盘中用官方现价，收盘后取序列末点） */
+function emAvgLast() {
+  const a = S.emAvg;
+  if (!a || !a.points.length || !a.preClose) return null;
+  return { p: a.points[a.points.length - 1].p, pre: a.preClose, pts: a.points };
+}
+
+/* =========================================================================
+   2b. 美股核心（腾讯快照 + 东财 suggest/trends2）
+   ========================================================================= */
+const US_DEFAULT = ['AAPL','MSFT','NVDA','AMZN','GOOGL','META','PLTR','MU','SKHY','WDC','GLW','AVGO','ANET','MRVL','SMCI','AMD'];   // SKHY=105.SKHY(SK海力士ADR) / GLW=106.GLW，均实测 2026-09-19
+const US_KEY = 'wb_us_watch_v1';
+const US_MKT = { 105: '纳市', 106: '纽市' };
+S.us = { watch: null, snap: {}, trend: {}, searching: false, qid: {} };
+
+function usWatch() {
+  if (!S.us.watch) S.us.watch = US_DEFAULT.slice();
+  return S.us.watch;
+}
+function usSave() { /* 固定列表，无需持久化 */ }
+
+/** 东财 suggest JSONP 搜索美股（支持代码/中文名/拼音），返回 QuoteID */
+function usSearch(q) {
+  return new Promise((resolve, reject) => {
+    const cb = 'usCB' + Math.random().toString(36).slice(2, 8);
+    const sc = document.createElement('script');
+    let done = false;
+    const finish = (ok, data) => {
+      if (done) return; done = true;
+      try { delete window[cb]; } catch (e) { window[cb] = undefined; }
+      sc.remove();
+      ok ? resolve(data) : reject(new Error(data || '搜索失败'));
+    };
+    window[cb] = j => {
+      const rows = j && j.QuotationCodeTable && j.QuotationCodeTable.Data;
+      const hits = (rows || []).filter(r => r.QuoteID && r.MktNum && (r.MktNum === '105' || r.MktNum === '106'))
+        .slice(0, 8).map(r => ({ code: r.Code, name: r.Name, qid: r.QuoteID, mkt: US_MKT[r.MktNum] || '美股', jys: r.JYS || '' }));
+      finish(true, hits);
+    };
+    sc.onerror = () => finish(false, '搜索接口不可达');
+    sc.src = 'https://searchadapter.eastmoney.com/api/suggest/get?cb=' + cb +
+      '&input=' + encodeURIComponent(q) + '&type=14&token=D43BF722C8E33BDC906FB84D85E326E8&count=8';
+    document.head.appendChild(sc);
+    setTimeout(() => finish(false, '搜索超时'), 8000);
+  });
+}
+
+/** 东财 push2delay 批量快照（主源）：f2现价 f3涨跌幅% f12代码 f13市场号 f14名称 f18昨收 f124时间戳
+ *  盘前(美东4:00-9:30)/盘后(16:00-20:00)时段 f2 直接返回时段成交价——浏览器免费源唯一可用链路
+ *  CORS 返回 null 恰好匹配 file:// Origin，实测可直连（2026-09-14） */
+let usEmOk = true;   // 主源健康：连续失败置 false 走腾讯
+async function pullUsSnap() {
+  const watch = usWatch();
+  if (!watch.length) return;
+  if (usEmOk) {
+    try {
+      // 已知市场的记忆 secid；未知的同时请求 105/106 双 secid，从返回 f13 学习真实市场
+      const secids = [];
+      watch.forEach(c => {
+        if (S.us.qid[c]) secids.push(S.us.qid[c]);
+        else { secids.push('105.' + c); secids.push('106.' + c); }
+      });
+      const { txt } = await fetchText('https://push2delay.eastmoney.com/api/qt/ulist.np/get?fltt=2&invt=2' +
+        '&fields=f2,f3,f12,f13,f14,f18,f124&secids=' + secids.join(','));
+      const j = JSON.parse(txt);
+      const rows = (j.data && j.data.diff) || [];
+      let n = 0;
+      rows.forEach(r => {
+        if (typeof r.f2 !== 'number') return;
+        const base = r.f12;
+        // 市场学习：记住真实 secid（105/106），后续分时与快照共用
+        if (r.f13) S.us.qid[base] = r.f13 + '.' + base;
+        S.us.snap[base] = {
+          code: base, name: r.f14, price: r.f2, prev: r.f18 || 0,
+          time: '抓取 ' + new Date().toTimeString().slice(0, 8),   // f124 盘前时段陈旧，展示抓取时刻
+          chg: r.f2 - (r.f18 || r.f2), pct: r.f3, src: 'eastmoney', cur: 'USD'
+        };
+        n++;
+      });
+      if (n > 0) { usEmOk = true; return; }
+      throw new Error('东财返回空');
+    } catch (e) {
+      usEmOk = false;   // 本次走备源，下一轮先重试主源
+    }
+  }
+  // 腾讯备源（GBK）：v_usXXX="200~名称~代码~现价~昨收~今开~量~...~时间~涨跌~涨跌%~高~低~币种..."
+  const { txt } = await fetchText('https://qt.gtimg.cn/q=' + watch.map(c => 'us' + c).join(','), true);
+  txt.split(';').forEach(line => {
+    const m = line.match(/v_us([A-Z0-9.\-]+)="([^"]*)"/);
+    if (!m) return;
+    const f = m[2].split('~');
+    if (f.length < 35 || f[0] !== '200') return;
+    const base = m[1].split('.')[0];   // usAAPL / usAAPL.OQ → AAPL
+    // 顺手学习交易所（.N=纽交所→106），供分时 secid 用
+    if (f[2] && f[2].endsWith('.N')) S.us.qid[base] = '106.' + base;
+    S.us.snap[base] = {
+      code: base, sym: f[2], name: f[1], price: +f[3], prev: +f[4], open: +f[5],
+      time: f[30], chg: +f[31], pct: +f[32], high: +f[33], low: +f[34], cur: f[35] || 'USD',
+      src: 'tencent'
+    };
+  });
+}
+
+/** 右栏固定品种：ETF + 全球指数（secid 已实测 2026-09-19，AMEX=107 / 纳市=105 / 全球指数=100 / NDI=251） */
+const US_EXTRA = {
+  jk: [
+    { c: 'KS11', secid: '100.KS11', n: '韩国KOSPI' },
+    { c: 'N225', secid: '100.N225', n: '日经225' }
+  ],
+  etf: [
+    { c: 'SOXL', secid: '107.SOXL', n: '三倍做多半导体ETF' },
+    { c: 'SMH',  secid: '105.SMH',  n: 'VanEck半导体指数ETF' },
+    { c: 'TQQQ', secid: '105.TQQQ', n: '三倍做多纳斯达克100ETF' },
+    { c: 'SKYY', secid: '105.SKYY', n: '云计算ETF' },
+    { c: 'DISK', secid: '107.DISK', n: 'Tema Memory ETF' }
+  ],
+  idx: [
+    { c: 'NDX',  secid: '100.NDX',  n: '纳斯达克' },
+    { c: 'DJIA', secid: '100.DJIA', n: '道琼斯' },
+    { c: 'SPX',  secid: '100.SPX',  n: '标普500' },
+    { c: 'XIN9', secid: '100.XIN9', n: '富时中国A50' },
+    { c: 'SOX',  secid: '251.SOX',  n: '费城半导体指数' }
+  ]
+};
+
+/** 批量拉取固定 secid 快照写入 S.us.snap（右栏 ETF/指数/日韩共用；secid 为已验证固定值，不走市场学习） */
+async function pullMiniSnap(list) {
+  const nameMap = {};
+  list.forEach(o => { nameMap[o.secid] = o.n || o.c; });
+  const { txt } = await fetchText('https://push2delay.eastmoney.com/api/qt/ulist.np/get?fltt=2&invt=2' +
+    '&fields=f2,f3,f12,f13,f14,f18&secids=' + list.map(o => o.secid).join(','));
+  const j = JSON.parse(txt);
+  ((j.data && j.data.diff) || []).forEach(r => {
+    if (typeof r.f2 !== 'number') return;
+    S.us.snap[r.f12] = {
+      code: r.f12, name: nameMap[r.f13 + '.' + r.f12] || r.f14,
+      price: r.f2, prev: r.f18 || 0, pct: r.f3,
+      time: '抓取 ' + new Date().toTimeString().slice(0, 8),
+      src: 'eastmoney', cur: ''
+    };
+  });
+}
+/** 美股块快照：ETF + 指数（由美股 30s/5min 调度驱动） */
+async function pullUsExtra() { return pullMiniSnap(US_EXTRA.etf.concat(US_EXTRA.idx)); }
+/** 日本·韩国快照：由 jkSchedule 独立调度（交易日 8:00-14:30 每 60s，其余 6h） */
+async function pullJk() { return pullMiniSnap(US_EXTRA.jk); }
+
+/** 东财美股分时（secid=105.XXX 纳市 / 106.XXX 纽市），返回上一交易日完整分时 */
+async function pullUsTrend(code, qid) {
+  const secid = qid || S.us.qid[code] ||
+    ((S.us.snap[code] && S.us.snap[code].sym && S.us.snap[code].sym.endsWith('.N')) ? '106.' + code : '105.' + code);
+  const { txt } = await fetchText('https://push2delay.eastmoney.com/api/qt/stock/trends2/get?secid=' + secid +
+    '&fields1=f1,f2,f3,f7,f8&fields2=f51,f53&iscr=0&ndays=1');
+  const j = JSON.parse(txt);
+  const d = j && j.data;
+  if (!d || !Array.isArray(d.trends) || !d.trends.length) throw new Error('无分时数据');
+  const pts = d.trends.map(row => {
+    const f = String(row).split(',');
+    return { t: f[0].slice(11, 13) + f[0].slice(14, 16), p: +f[1] };   // '2026-09-11 21:30' → '2130'
+  }).filter(o => o.p > 0);
+  if (!pts.length) throw new Error('分时点全无效');
+  S.us.trend[code] = { secid, pre: +d.preClose || 0, pts, date: String(d.trends[0]).split(',')[0].slice(0, 10) };
+  return true;
+}
+
+/** 美股状态（北京时间·夏令时）：盘中=周一~五21:30后/次日凌晨0-4点；盘后=次日凌晨4:00-8:00；盘前=16:00-21:30 */
+function usPhase() {
+  const now = new Date();
+  const m = now.getHours() * 60 + now.getMinutes();
+  const wd = now.getDay();
+  const liveNow = (wd >= 1 && wd <= 5 && m >= 1290) || (wd >= 2 && wd <= 6 && m < 240);
+  const postNow = wd >= 2 && wd <= 6 && m >= 240 && m < 480;
+  const preNow = wd >= 1 && wd <= 5 && m >= 960 && m < 1290;
+  if (liveNow) return { mode: 'live', txt: '盘中（21:30-次日04:00）' };
+  if (postNow) return { mode: 'post', txt: '盘后时段（美东16:00-20:00）' };
+  if (preNow) return { mode: 'pre', txt: '盘前时段（美东04:00-09:30）' };
+  if ((wd === 6 && m >= 480) || wd === 0) return { mode: 'closed', txt: '周末休市' };
+  return { mode: 'closed', txt: '已收盘（下个交易日21:30开盘）' };
+}
+const US_CHIP = { pre: ['pre', '盘前'], live: ['reg', '实时'], post: ['post', '盘后'], closed: ['closed', '收盘'] };
+
+/** 美股分时迷你图 SVG（上交易日完整分时，±对称%域） */
+function usSparkSvg(tr) {
+  if (!tr || !tr.pts.length) return '';
+  const W = 680, H = 150, PL = 8, PR = 40, PT = 10, PB = 16;
+  const n = tr.pts.length;
+  const pre = tr.pre || tr.pts[0].p;
+  let mx = Math.max(...tr.pts.map(o => Math.abs(o.p / pre - 1)));
+  mx = Math.max(mx * 1.18, 0.002);
+  const x = i => PL + (W - PL - PR) * (i / Math.max(n - 1, 1));
+  const y = v => PT + (H - PT - PB) * (0.5 - (v / pre - 1) / (2 * mx));
+  const upC = '#ff4444', dnC = '#00cc66';
+  const lineC = tr.pts[n - 1].p >= pre ? upC : dnC;
+  let d = '';
+  tr.pts.forEach((o, i) => { d += (i ? 'L' : 'M') + x(i).toFixed(1) + ',' + y(o.p).toFixed(1); });
+  const area = d + 'L' + x(n - 1).toFixed(1) + ',' + (H - PB) + 'L' + PL + ',' + (H - PB) + 'Z';
+  const zero = y(pre).toFixed(1);
+  const lab = tr.pts[0].t.slice(0, 2) + ':' + tr.pts[0].t.slice(2);
+  const lab2 = tr.pts[n - 1].t.slice(0, 2) + ':' + tr.pts[n - 1].t.slice(2);
+  return '<svg class="spark" viewBox="0 0 680 150" preserveAspectRatio="none">' +
+    '<rect x="' + PL + '" y="' + PT + '" width="' + (W - PL - PR) + '" height="' + (H - PT - PB) + '" fill="#141721" rx="4"/>' +
+    '<line x1="' + PL + '" y1="' + zero + '" x2="' + (W - PR) + '" y2="' + zero + '" stroke="#3a4152" stroke-width="1" stroke-dasharray="3,3"/>' +
+    '<path d="' + area + '" fill="' + lineC + '" opacity=".07"/>' +
+    '<path d="' + d + '" fill="none" stroke="' + lineC + '" stroke-width="1.4"/>' +
+    '<text x="' + (W - PR + 6) + '" y="' + (PT + 11) + '" fill="#8b93a7" font-size="12">+' + (mx * 100).toFixed(1) + '%</text>' +
+    '<text x="' + (W - PR + 6) + '" y="' + (H - PB - 2) + '" fill="#8b93a7" font-size="12">' + (-mx * 100).toFixed(1) + '%</text>' +
+    '<text x="' + (PL + 2) + '" y="' + (H - 4) + '" fill="#5d6577" font-size="11">' + lab + '（北京时间）</text>' +
+    '<text x="' + (W - PR - 2) + '" y="' + (H - 4) + '" fill="#5d6577" font-size="11" text-anchor="end">' + lab2 + '</text>' +
+    '</svg>';
+}
+
+/** 右栏迷你表：表头 + 单行（代码 | 名称 | 现价 | 涨跌%） */
+function usMiniHead() {
+  return '<div class="us-head"><span>代码</span><span>名称</span>' +
+    '<span style="text-align:right">现价</span><span style="text-align:right">涨跌%</span></div>';
+}
+function usMiniRow(c) {
+  const s = S.us.snap[c];
+  const pct = s ? s.pct : null;
+  return '<div class="us-row">' +
+    '<span class="us-code">' + esc(c) + '</span>' +
+    '<span class="us-name">' + (s ? esc(s.name) : '--') + '</span>' +
+    '<span class="us-price">' + (s ? fmt2(s.price) : '--') + '</span>' +
+    '<span class="us-pct ' + cls(pct) + '">' + (pct != null ? sign(pct) + fmt2(pct) + '%' : '--') + '</span>' +
+    '</div>';
+}
+
+/** 渲染美股核心列表（左：个股 16 只；右：日韩 2 + ETF 5 + 指数 5） */
+function renderUs() {
+  const grid = $('usGrid'); if (!grid) return;
+  const watch = usWatch();
+  const ph = usPhase();
+  const phaseEl = $('usPhase');
+  if (phaseEl) phaseEl.textContent = ph.txt;
+  if (!watch.length) { grid.innerHTML = '<div class="dempty">自选为空。</div>'; return; }
+  let html = '<div class="us-head"><span>代码</span><span>名称</span>' +
+    '<span style="text-align:right">现价</span><span style="text-align:right">涨跌%</span>' +
+    '<span style="text-align:right">状态 / 时间</span></div>';
+  html += watch.map(c => {
+    const s = S.us.snap[c];
+    const pct = s ? s.pct : null;
+    const time = s && s.time ? s.time.slice(0, 16) : '';
+    const srcLabel = s ? (s.src === 'tencent' ? '腾讯备源' : '东财主源') : '加载中…';
+    const timeLabel = s ? (s.src === 'tencent' ? time + '（延时）' : time) : '';
+    return '<div class="us-row">' +
+      '<span class="us-code">' + esc(c) + '</span>' +
+      '<span class="us-name">' + (s ? esc(s.name) : '--') + '</span>' +
+      '<span class="us-price">' + (s ? fmt2(s.price) : '--') + '</span>' +
+      '<span class="us-pct ' + cls(pct) + '">' + (pct != null ? sign(pct) + fmt2(pct) + '%' : '--') + '</span>' +
+      '<span class="us-meta">' + esc(srcLabel) + (timeLabel ? ' · ' + esc(timeLabel) : '') + '</span>' +
+      '</div>';
+  }).join('');
+  grid.innerHTML = html;
+  const etfEl = $('usEtf'), idxEl = $('usIdx'), jkEl = $('usJk');
+  if (jkEl) jkEl.innerHTML = usMiniHead() + US_EXTRA.jk.map(o => usMiniRow(o.c)).join('');
+  if (etfEl) etfEl.innerHTML = usMiniHead() + US_EXTRA.etf.map(o => usMiniRow(o.c)).join('');
+  if (idxEl) idxEl.innerHTML = usMiniHead() + US_EXTRA.idx.map(o => usMiniRow(o.c)).join('');
+  $('usTip').innerHTML = {
+    live: '美股<b>盘中</b>（北京21:30-次日04:00）：快照为当日实时（东财主源）。',
+    pre: '当前为<b>盘前时段</b>（美东04:00–09:30）：价格为盘前实时成交价（相对昨收涨跌，东财主源）。',
+    post: '当前为<b>盘后时段</b>（美东16:00–20:00）：价格为盘后实时成交价（东财主源）。',
+    closed: '美股当前<b>闭市</b>：显示最近收盘快照。'
+  }[ph.mode] + ' 刷新：北京时间 21:30–次日 05:00 每 5 分钟；05:00–21:29 打开页面刷新一次后每 6 小时。主源故障时自动切换腾讯备源。日本·韩国指数：交易日北京时间 8:00–14:30 每 60s 刷新，其余时段 6h。';
+}
+
+/** 拉取全部快照（左栏个股 + 右栏 ETF/指数，列表无需分时） */
+async function refreshUs() {
+  await Promise.allSettled([pullUsSnap(), pullUsExtra()]);
+  renderUs();
+}
+
+/** 日本·韩国刷新调度：固定交易日（沿用A股交易日判断）北京时间 8:00-14:30 → 60s；其余 → 加载一次 + 6h
+ *  KS11 首尔 9:00-15:30 KST / N225 东京 9:00-15:00 JST，折算北京时间均落在 8:00-14:30 窗口内。 */
+function inJkWindow(d) { d = d || new Date(); const m = d.getHours() * 60 + d.getMinutes(); return m >= 480 && m <= 870; }  // 8:00-14:30
+function jkSchedule() {
+  clearTimeout(jkSchedule._t);
+  const fast = isTradeDay() && inJkWindow();
+  jkSchedule._t = setTimeout(async () => {
+    try { await pullJk(); renderUs(); } catch (e) { }
+    jkSchedule();
+  }, fast ? 60000 : 21600000);   // 60s / 6h
+}
+
+/** 美股块刷新调度：北京时间 21:30-次日05:00 → 5min；其余(05:00-21:29) → 加载一次 + 6h
+ *  与日韩(jkSchedule)相互独立：日韩走固定交易日 8:00-14:30 的 60s/6h。 */
+function inUsWindow(d) { d = d || new Date(); const m = d.getHours() * 60 + d.getMinutes(); return m >= 1290 || m < 300; }  // 21:30-24:00 或 00:00-05:00
+function usSchedule() {
+  clearTimeout(usSchedule._t);
+  const fast = inUsWindow();
+  usSchedule._t = setTimeout(async () => {
+    try { await refreshUs(); } catch (e) { }
+    usSchedule();
+  }, fast ? 300000 : 21600000);   // 5min / 6h
+}
+
+/** 美股栏目初始化（init 时调用一次） */
+function initUs() {
+  refreshUs();                                 // 加载即首刷一次
+  pullJk().then(renderUs).catch(() => { });    // 日韩首刷一次（独立于美股调度）
+  jkSchedule();
+  usSchedule();                                // 自调度：21:30-次日05:00 每 5min，其余 6h
+}
+
+/** 两市今日累计成交额曲线（元） */
+function buildAmtCurve() {
+  const a = S.minute['sh000001'], b = S.minute['sz399106'];
+  if (!a || !b || !a.bars.length || !b.bars.length) return null;
+  const n = Math.min(a.bars.length, b.bars.length), out = [];
+  for (let i = 0; i < n; i++) out.push({ t: a.bars[i].t, v: a.bars[i].a + b.bars[i].a });
+  return out;
+}
+
+/* =========================================================================
+   3. 历史分时（day/query 返回最近 5 个交易日）
+   ========================================================================= */
+const HK = 'wb_astock_hist_v1_';
+async function pullHist(code, force) {
+  const today = new Date().toISOString().slice(0, 10);
+  const ck = HK + code;
+  if (!force) {
+    try {
+      const c = JSON.parse(localStorage.getItem(ck) || 'null');
+      if (c && c.fetched === today && c.days && c.days.length) {
+        S.hist[code] = c.days.map(d => ({ date: d.date, bars: d.bars }));
+        markHealth('hist', true, `本地缓存 ${today} · ${code}`);
+        return true;
+      }
+    } catch (e) { /* ignore */ }
+  }
+  try {
+    const { txt, ms } = await fetchText(`https://web.ifzq.gtimg.cn/appstock/app/day/query?code=${code}`);
+    const j = JSON.parse(txt);
+    const node = j && j.data && j.data[code];
+    if (!node) throw new Error('无数据');
+    const days = (node.data || []).map(d => ({ date: d.date, bars: parseMinuteBars(d.data) }));
+    S.hist[code] = days;
+    try {
+      localStorage.setItem(ck, JSON.stringify({ fetched: today, days }));
+    } catch (e) { /* 容量不足忽略 */ }
+    markHealth('hist', true, `最近成功 ${new Date().toLocaleTimeString('zh-CN')} · ${days.length}天 · ${ms}ms`);
+    return true;
+  } catch (e) {
+    markHealth('hist', false, '历史分时失败：' + e.message);
+    return false;
+  }
+}
+/** 快照对应的交易日（YYYYMMDD，来自快照时间字段） */
+function snapDate() {
+  const t = S.snap['sh000001'];
+  if (t && t.time && t.time.length >= 8) return t.time.slice(0, 8);
+  return new Date().toISOString().slice(0, 10).replace(/-/g, '');
+}
+/** 取「快照日」的上一交易日（date < 快照日）；这样周末/盘前也不会把基准日错当成当天 */
+function prevTradingDay() {
+  const a = S.hist['sh000001']; if (!a || !a.length) return null;
+  const past = a.filter(d => d.date < snapDate());
+  return past.length ? past[0] : (a.length > 1 ? a[1] : null);
+}
+/** 上一交易日 沪深全天成交额（元） */
+function prevFullAmt() {
+  const p = prevTradingDay(); if (!p) return null;
+  const y = S.hist['sz399106'];
+  const py = y ? (y.find(d => d.date === p.date) || null) : null;
+  const a1 = p.bars.length ? p.bars[p.bars.length - 1].a : 0;
+  const a2 = py && py.bars.length ? py.bars[py.bars.length - 1].a : 0;
+  return (a1 && a2) ? a1 + a2 : null;
+}
+/* =========================================================================
+   4. 全市场扫描（腾讯源 · 手动校准：等权 / 涨跌分布直方图）
+   ========================================================================= */
+let CODES = null;
+function codeList() {
+  if (CODES) return CODES;
+  CODES = CODES_PLAIN.split(',').filter(Boolean).map(c => (c[0] === '6' ? 'sh' : 'sz') + c);
+  return CODES;
+}
+function limitPct(code, name) {
+  const st = /ST/i.test(name);
+  const main = /^(sh60|sz00)/.test(code);          // 沪主板 / 深主板（000/001/002/003）
+  if (/^(sz30|sh68)/.test(code)) return 20;        // 创业板 / 科创板
+  return st ? 5 : 10;                              // 主板：ST 5%，其余 10%
+}
+async function pullScan() {
+  const codes = codeList();
+  if (scanBusy) return false;
+  scanBusy = true;
+  const t0 = performance.now();
+  const hits = [];
+  let failed = 0;
+  try {
+    for (let i = 0; i < codes.length; i += CFG.batch) {
+      const part = codes.slice(i, i + CFG.batch);
+      const ok = await fetchBatchSafe(part, hits);
+      if (!ok) failed++;
+      if (i + CFG.batch < codes.length) await sleep(CFG.batchDelay);
+    }
+  } catch (e) {
+    markHealth('scan', false, '全市场扫描异常：' + e.message);
+    scanBusy = false;
+    return false;
+  }
+  /* 数据未就绪（盘前/竞价早期成交极少）时不覆盖上一次结果 */
+  if (hits.length < CFG.minScan) {
+    scanBusy = false;
+    markHealth(failed ? false : 'wait',
+      `本次仅取到 ${hits.length} 只（低于 ${CFG.minScan}），判定数据未就绪，保留上次结果`);
+    $('scanTime').textContent = `数据未就绪（${hits.length} 只有效成交）`;
+    if (isLive(phase())) setTimeout(() => { if (isLive(phase())) pullScan(); }, 15000);  // 开盘点位密集重试
+    return false;
+  }
+  /* --- 统计 --- */
+  let up = 0, dn = 0, fl = 0, sum = 0;
+  const zt = [], dt = [];
+  const dist = new Array(23).fill(0);   // 索引 i 对应涨跌幅 i-11（%），即 -11% … +11%
+  for (const h of hits) {
+    const p = h.pct;
+    if (p > 0) up++; else if (p < 0) dn++; else fl++;
+    sum += p;
+    const lim = limitPct(h.code, h.name);
+    const upLim = +(h.prev * (1 + lim / 100)).toFixed(2);
+    const dnLim = +(h.prev * (1 - lim / 100)).toFixed(2);
+    if (Math.abs(h.price - upLim) < 0.005) { zt.push(h); }
+    else if (Math.abs(h.price - dnLim) < 0.005) { dt.push(h); }
+    dist[Math.max(0, Math.min(22, Math.floor(p) + 11))]++;
+  }
+  zt.sort((a, b) => b.pct - a.pct); dt.sort((a, b) => a.pct - b.pct);
+  const total = hits.length;
+  S.scan = {
+    time: new Date(), up, dn, fl, zt, dt, dist, total,
+    eq: total ? sum / total : 0, ms: Math.round(performance.now() - t0), failed
+  };
+  const now = new Date();
+  S.eqCurve.push({ t: pad(now.getHours()) + pad(now.getMinutes()), v: S.scan.eq });
+  if (S.eqCurve.length > 600) S.eqCurve.shift();
+  markHealth('scan', failed === 0, `最近校准 ${now.toLocaleTimeString('zh-CN')} · ${total}只 · ${S.scan.ms}ms`
+    + (failed ? ` · ${failed}批降级重试` : ''));
+  renderScan();      // 刷新涨跌显示
+  renderHist();
+  renderCards();
+  scanBusy = false;
+  return true;
+}
+let scanBusy = false;
+
+/** 单批抓取；失败时自动对折重试，规避浏览器 URL 长度限制 */
+async function fetchBatchSafe(codes, sink) {
+  try {
+    const arr = await fetchBatch(codes);
+    arr.forEach(x => sink.push(x));
+    return true;
+  } catch (e) {
+    if (codes.length <= CFG.batchFloor) return false;
+    await sleep(140);
+    const mid = Math.ceil(codes.length / 2);
+    const a = await fetchBatchSafe(codes.slice(0, mid), sink);
+    await sleep(140);
+    const b = await fetchBatchSafe(codes.slice(mid), sink);
+    return a || b;
+  }
+}
+async function fetchBatch(codes) {
+  const url = 'https://qt.gtimg.cn/q=' + codes.map(c => 's_' + c).join(',');
+  const { txt } = await fetchText(url, true);
+  const out = [];
+  txt.split(';').forEach(line => {
+    const m = line.match(/v_s_([a-z]{2}\d{6})="([^"]*)"/);
+    if (!m) return;
+    const f = m[2].split('~');
+    if (f.length < 8) return;
+    const price = +f[3], chg = +f[4], pct = +f[5], vol = +f[6];
+    if (!(price > 0) || !(vol > 0)) return;      // 停牌 / 未交易
+    out.push({ code: m[1], name: f[1], price, prev: +(price - chg).toFixed(2), pct, vol });
+  });
+  if (!out.length) throw new Error('解析结果为空');
+  return out;
+}
+
+
+/* =========================================================================
+   5. 市场状态
+   ========================================================================= */
+async function pullMktStat() {
+  try {
+    const { txt } = await fetchText('https://qt.gtimg.cn/q=marketStat', true);
+    const m = txt.match(/v_marketStat="([^"]*)"/);
+    if (m) { S.mkt = m[1].split('|').slice(1, 4).join(' · '); markHealth('mkt', true, S.mkt); }
+    return true;
+  } catch (e) { markHealth('mkt', false, '市场状态失败：' + e.message); return false; }
+}
+
+/* =========================================================================
+   5.5 同花顺主源（涨跌家数 / 涨跌停家数 / 分时分时曲线）
+   dq.10jqka.com.cn/fuyao/* 免登录 · CORS 动态回显 · 实测 2026-09-14
+   ========================================================================= */
+async function pullThs() {
+  try {
+    const [r1, r2, r3, r4, r5] = await Promise.all([
+      fetchText('https://dq.10jqka.com.cn/fuyao/up_down_distribution/distribution/v2/realtime', false),
+      fetchText('https://dq.10jqka.com.cn/fuyao/market_analysis_api/chart/v1/get_chart_data?chart_key=limit_up_minute', false),
+      fetchText('https://d.10jqka.com.cn/v2/realhead/bk_883421/last.js', false),
+      fetchText('https://d.10jqka.com.cn/v6/time/bk_883421/last.js', false),
+      fetchText('https://d.10jqka.com.cn/v6/line/bk_883421/01/last.js', false)
+    ]);
+    const j1 = JSON.parse(r1.txt), j2 = JSON.parse(r2.txt);
+    const d1 = j1 && j1.data;
+    if (!d1 || d1.up == null) throw new Error('up_down 数据异常');
+    /* 盘前/竞价早期，同花顺会把交易日切到"今日"并清零——此时保留上一轮快照不覆盖 */
+    const zeroAll = (d1.up + d1.down + d1.flat) === 0 && d1.limit_up === 0 && d1.limit_down === 0;
+    if (zeroAll && S.ths && !isLive(phase())) {
+      markHealth('ths', 'wait', '今日数据尚未就绪，保留 ' + S.ths.srcTime + ' 快照');
+      return true;
+    }
+    /* 883421 同花顺全A指数：items 字段映射（实测 2026-09-14）
+       10=现价 6=昨收 199112=涨跌幅% 37=总家数 38=上涨 39=下跌 527198=成交额(元) updateTime */
+    try {
+      const m3 = r3.txt.match(/\((\{.*\})\)/);
+      if (m3) {
+        const it = JSON.parse(m3[1]).items || {};
+        if (it['10'] && it['199112'] !== '' && it['199112'] != null) {
+          S.thsA = {
+            time: it.updateTime || '', price: +it['10'], prev: +it['6'] || null,
+            pct: +it['199112'], chg: +(it['264648'] || ''),
+            total: +(it['37'] || 0), up: +(it['38'] || 0), dn: +(it['39'] || 0),
+            amt: +it['527198'] || 0
+          };
+        }
+      }
+    } catch (e3) { /* 883421 单项失败不影响主源 */ }
+    /* 883421 分时序列：v6/time 接口，data="时间,点位,分钟成交额,累计均价(平均股价元),分钟成交量;..."
+       pre=昨收点位。isTrading=0（盘前）时 data 可能为空，保留旧序列 */
+    try {
+      const m4 = r4.txt.match(/\((\{.*\})\)/);
+      if (m4) {
+        const t4 = JSON.parse(m4[1])['bk_883421'] || {};
+        const pts = String(t4.data || '').split(';').filter(Boolean).map(s => {
+          const a = s.split(',');
+          return { t: a[0], p: +a[1], avg: +a[3] };
+        }).filter(o => o.p > 0);
+        if (pts.length) {
+          S.thsA.trend = pts;
+          S.thsA.prevTrend = +t4.pre || S.thsA.prev;
+          S.thsA.trendDate = t4.date || '';
+        }
+      }
+    } catch (e4) { /* 分时序列失败不影响主源 */ }
+    /* 昨日均价（平均股价口径）：日线 last.js 最后一条 成交额/成交量，作黄线基准 */
+    try {
+      const m5 = r5.txt.match(/\((\{.*\})\)/);
+      if (m5) {
+        const rows = String(JSON.parse(m5[1]).data || '').split(';').filter(Boolean);
+        const last = rows[rows.length - 1].split(',');
+        if (last.length >= 7 && +last[5] > 0) S.thsA.prevAvg = +last[6] / +last[5];
+      }
+    } catch (e5) { /* 黄线基准失败不影响主图 */ }
+    const curve = [];
+    const d2 = j2 && j2.data && j2.data.charts;
+    if (d2 && Array.isArray(d2.point_list)) {
+      for (const p of d2.point_list) {
+        if (!Array.isArray(p) || p.length < 5) continue;
+        curve.push({ ts: p[0], up: p[1], dn: p[2], zt: p[3], dt: p[4] });
+      }
+    }
+    S.ths = {
+      time: new Date(), up: d1.up, dn: d1.down, fl: d1.flat,
+      zt: d1.limit_up, dt: d1.limit_down, suspend: d1.suspend || 0,
+      srcTime: d1.last_update_time || '', curve
+    };
+    markHealth('ths', true, `最近成功 ${new Date().toLocaleTimeString('zh-CN')} · ${r1.ms}ms · 更新于 ${S.ths.srcTime}`);
+    renderScan();
+    return true;
+  } catch (e) {
+    markHealth('ths', false, '同花顺主源失败：' + e.message);
+    return false;
+  }
+}
+/* =========================================================================
+   5.7 涨停强度 / 炸板率（同花顺涨停池汇总 limit_up_count）
+   dataapi/limit_up/limit_up_pool：CORS * 免 Referer，不传 date 自动返回最近交易日
+   封板率=接口 rate 字段；炸板率=涨停打开÷摸板（摸板=涨停+打开）
+   ========================================================================= */
+function zbCell(name, t, y, upGood, unit) {
+  const f = v => v == null ? '—' : (Math.round(v * 10) / 10) + (unit || '');
+  const tv = t == null ? null : +t, yv = y == null ? null : +y;
+  let col = 'var(--txt)';
+  if (tv != null && yv != null && tv !== yv) col = (upGood ? tv > yv : tv < yv) ? 'var(--up)' : 'var(--dn)';
+  return '<div class="zb-item"><div class="zb-name">' + name + '</div>' +
+    '<div class="zb-val" style="color:' + col + '">' + f(tv) + '</div>' +
+    '<div class="zb-sub">昨日 ' + f(yv) + '</div></div>';
+}
+async function pullZb() {
+  try {
+    const { txt } = await fetchText('https://data.10jqka.com.cn/dataapi/limit_up/limit_up_pool?page=1&limit=1&field=199112&filter=HS,GEM2STAR&order_field=330324&order_type=0', false);
+    const d = (JSON.parse(txt).data || {});
+    const c = d.limit_up_count;
+    if (!c || !c.today) throw new Error('无汇总数据');
+    const t = c.today, y = c.yesterday || {};
+    /* 炸板率 = 打开 ÷ 摸板（摸板=涨停+打开） */
+    const zbr = o => (o && o.num != null && (o.num + (o.open_num || 0)) > 0) ? (o.open_num || 0) / (o.num + (o.open_num || 0)) * 100 : null;
+    $('zbGrid').innerHTML =
+      zbCell('涨停家数', t.num, y.num, true, '') +
+      zbCell('涨停封板率', t.rate == null ? null : t.rate * 100, y.rate == null ? null : y.rate * 100, true, '%') +
+      zbCell('涨停打开（炸板）', t.open_num, y.open_num, false, '') +
+      zbCell('炸板率', zbr(t), zbr(y), false, '%');
+    $('zbTime').textContent = '数据日期 ' + (d.date || '—') +
+      (d.trade_status && d.trade_status.id === 'non_trading_day' ? '（非交易日，显示最近交易日）' : '');
+  } catch (e) {
+    $('zbTime').textContent = '拉取失败：' + e.message;
+  }
+}
+
+/* =========================================================================
+   5.7b 连板高度（同花顺涨停池=连板池同一接口，datacenterph/limitup/limtupInfo.html）
+   口径（用户定稿）：只认「几天几板」栏 X天Y板 且 X==Y 的真连板，
+     4天4板=4连板 ✓；6天3板 / 5天4板 / 3天2板 等断板换手票全部过滤 ✗
+   解析优先 high_days 文本（"X天Y板"/"首板"），high_days_value 兜底：
+     high_days_value = (板数 << 16) | 天数 → 板数 = v >> 16，天数 = v & 0xffff
+     （实测 2026-09-18：65537=首板 · 131074=2天2板 · 131075=3天2板 · 262148=4天4板）
+   接口排序参数不可靠（order_field=330324 并非按连板数），故全量拉池本地取 max；
+   不传 date → 自动跟随最近交易日；CORS * 免 Referer，纯公网接口，分享他人可用
+   ========================================================================= */
+async function pullLb() {
+  try {
+    const F = '199112,330323,330324,330325,9002,330329,133971,133970,1968584,3475914,9003,9004';
+    const base = 'https://data.10jqka.com.cn/dataapi/limit_up/limit_up_pool?limit=200&field=' + F +
+      '&filter=HS,GEM2STAR&order_field=330324&order_type=0&page=';
+    let info = [], total = 1, page = 1, date = '';
+    while (info.length < total && page <= 3) {         // 最多翻 3 页（600 只），覆盖极端普涨日
+      const { txt } = await fetchText(base + page, false);
+      const d = (JSON.parse(txt).data || {});
+      const arr = d.info || [];
+      date = d.date || date;
+      total = (d.page && d.page.total) || arr.length;
+      info = info.concat(arr);
+      if (!arr.length) break;
+      page++;
+    }
+    if (!info.length) throw new Error('涨停池为空');
+    let h = 0;
+    for (const x of info) {
+      /* 只认「X天Y板 且 X==Y」的真连板；6天3板/5天4板/3天2板 等断板票全过滤 */
+      let days = 0, boards = 0;
+      const hd = x.high_days || '';
+      const m = hd.match(/^(\d+)天(\d+)板$/);
+      if (m) { days = +m[1]; boards = +m[2]; }
+      else if (hd === '首板') { days = 1; boards = 1; }
+      else { const v = x.high_days_value || 0; days = v & 0xffff; boards = v >> 16; }
+      if (days === boards && boards > h) h = boards;
+    }
+    S.lb = { h: h, date: date, time: new Date() };
+    markHealth('lb', true, `连板高度 ${h} 板（仅计X天Y板且X==Y） · ${date}`);
+    renderScan();
+    return true;
+  } catch (e) {
+    markHealth('lb', false, '连板高度拉取失败：' + e.message);
+    return false;
+  }
+}
+
+/** 830000口径已弃用；800005/883421 数字卡已移除，数据走 CARD_DEF 分时卡（renderCards） */
+
+/* =========================================================================
+   6. 渲染 —— 涨跌卡 / 明细
+   ========================================================================= */
+function renderScan() {
+  /* ---- 主显示：同花顺源（涨跌 + 涨停跌停家数） ---- */
+  const t = S.ths;
+  if (t) {
+    const tot = t.up + t.dn + t.fl;
+    const pct = n => tot ? (n / tot * 100).toFixed(1) + '%' : '—';
+    $('nUp').textContent = fmtInt(t.up); $('pUp').textContent = pct(t.up);
+    $('nDn').textContent = fmtInt(t.dn); $('pDn').textContent = pct(t.dn);
+    $('nFl').textContent = fmtInt(t.fl); $('pFl').textContent = pct(t.fl);
+    const lb = S.lb;
+    $('nZt').innerHTML = fmtInt(t.zt) + (lb && lb.h ? `<span class="lbh">（连板高度${lb.h}板）</span>` : '');
+    $('nDt').textContent = fmtInt(t.dt);
+    $('sZt').textContent = t.up ? `占上涨 ${(t.zt / t.up * 100).toFixed(0)}%` : '—';
+    $('sDt').textContent = t.dn ? `占下跌 ${(t.dt / t.dn * 100).toFixed(0)}%` : '—';
+    $('scanTime').textContent = `同花顺 ${t.srcTime || t.time.toLocaleTimeString('zh-CN')}`;
+  }
+  if (S.scan) {
+    $('histSum').textContent = `等权 ${sign(S.scan.eq)}${fmt2(S.scan.eq)}%`;
+    $('codeCnt').textContent = fmtInt(codeList().length);
+  }
+}
+
+/* ---------- 涨跌幅分布表（通达信 880005 分桶样式，数据=腾讯自扫 1% 细桶聚合） ---------- */
+function renderHist() {
+  const box = $('histTdx'); if (!box) return;
+  const s = S.scan;
+  if (!s) { box.innerHTML = '<div class="tdx-wait">腾讯自扫计算中…（每5分钟自动刷新）</div>'; return; }
+  const d = s.dist;
+  const seg = (a, b) => { let v = 0; for (let i = a; i <= b; i++) v += d[i] || 0; return v; };
+  const zt = s.zt.length, dt = s.dt.length;
+  /* dist[i] 对应涨跌幅 [i-11, i-10)：0% 平盘落在 i=11，须从「涨 0-3%」剔除 */
+  const rows = [
+    ['涨停',    zt,                              '#ff4444'],
+    ['涨 > 7%', Math.max(0, seg(18, 22) - zt),   '#ff4444'],
+    ['涨 5-7%', seg(16, 17),                     '#ff4444'],
+    ['涨 3-5%', seg(14, 15),                     '#ff4444'],
+    ['涨 0-3%', Math.max(0, seg(11, 13) - s.fl), '#ff4444'],
+    ['跌 0-3%', seg(8, 10),                      '#00cc66'],
+    ['跌 3-5%', seg(6, 7),                       '#00cc66'],
+    ['跌 5-7%', seg(4, 5),                       '#00cc66'],
+    ['跌 > 7%', Math.max(0, seg(0, 3) - dt),     '#00cc66'],
+    ['跌停',    dt,                              '#00cc66'],
+  ];
+  const max = Math.max(1, ...rows.map(r => r[1]));
+  let out = '';
+  rows.forEach(r => {
+    const lb = r[0], v = r[1], col = r[2];
+    const w = v ? Math.max(0.7, v / max * 100) : 0;
+    out += `<div class="tdx-row" title="${lb}：${fmtInt(v)} 只">`
+         + `<span class="tdx-lb">${lb}</span>`
+         + `<span class="tdx-barwrap"><i class="tdx-bar" style="width:${w.toFixed(1)}%;background:${col}"></i></span>`
+         + `<span class="tdx-v" style="color:${col}">${fmtInt(v)}</span></div>`;
+  });
+  const susp = Math.max(0, codeList().length - s.total);
+  out += `<div class="tdx-sum">上涨 <b style="color:var(--up)">${fmtInt(s.up)}</b> · 下跌 `
+       + `<b style="color:var(--dn)">${fmtInt(s.dn)}</b> · 平盘 <b>${fmtInt(s.fl)}</b> · 停牌/未成交 `
+       + `<b>${fmtInt(susp)}</b> · 扫描 <b>${fmtInt(s.total)}</b>/${fmtInt(codeList().length)} 只</div>`;
+  box.innerHTML = out;
+}
+
+/* =========================================================================
+   7. 渲染 —— 成交额（东财样式：双头部 + 三线图 + 每小时统计表）
+   ========================================================================= */
+function amtDiffCell(yi, el) {   // 亿为单位的差值 → 带色文本
+  if (yi == null || isNaN(yi)) { el.textContent = '--'; el.className = ''; return; }
+  el.innerHTML = `${sign(yi)}${Math.abs(yi) >= 10000 ? (yi / 10000).toFixed(2) + '万亿' : yi.toFixed(0) + '亿'}`;
+  el.style.color = yi > 0 ? 'var(--up)' : yi < 0 ? 'var(--dn)' : 'var(--dim)';
+}
+function renderAmt() {
+  const sh = S.snap['sh000001'], sz = S.snap['sz399106'];
+  const now = (sh && sz) ? (sh.amt + sz.amt) * 1e4 : null;   // 元
+
+  const pday = prevTradingDay();
+  let pSame = null, est = null, pfull = prevFullAmt();
+  if (pday && pfull) {
+    const y = S.hist['sz399106'];
+    const py = y ? y.find(d => d.date === pday.date) : null;
+    const my = S.minute['sh000001'], myy = S.minute['sz399106'];
+    const k = my && my.bars.length ? Math.min(my.bars.length, myy ? myy.bars.length : 0) : 0;
+    const kk = Math.max(0, Math.min(k - 1, pday.bars.length - 1));
+    if (k > 0 && py) {
+      pSame = pday.bars[kk].a + py.bars[Math.min(kk, py.bars.length - 1)].a;
+      if (pSame > 0 && now) est = now / (pSame / pfull);
+    }
+  }
+
+  /* --- 头部左：今日总额 + 较昨日同期 --- */
+  $('amtNow').innerHTML = fmtAmtShort(now) + '<span class="arr" id="amtArr"></span>';
+  const diffYi = (now != null && pSame) ? (now - pSame) / 1e8 : null;
+  amtDiffCell(diffYi, $('amtDiff'));
+  const arr = $('amtArr');
+  if (arr) {
+    if (diffYi == null) arr.textContent = '';
+    else if (diffYi > 0) { arr.textContent = '↑'; arr.style.color = 'var(--up)'; }
+    else if (diffYi < 0) { arr.textContent = '↓'; arr.style.color = 'var(--dn)'; }
+    else arr.textContent = '';
+  }
+
+  /* --- 头部右：预测全天 + 较昨日全天 --- */
+  $('amtEstBig').innerHTML = est ? fmtAmtShort(est) + '<span class="arr" id="estArr"></span>' : '--<small>--</small>';
+  const estYi = (est && pfull) ? (est - pfull) / 1e8 : null;
+  amtDiffCell(estYi, $('estVsPrev'));
+  const earr = $('estArr');
+  if (earr) {
+    if (estYi == null) earr.textContent = '';
+    else if (estYi > 0) { earr.textContent = '↑'; earr.style.color = 'var(--up)'; }
+    else if (estYi < 0) { earr.textContent = '↓'; earr.style.color = 'var(--dn)'; }
+    else earr.textContent = '';
+  }
+  renderHourTable(pday, pfull);
+  renderVol();
+  renderDiff();
+}
+
+/* --- 每小时统计表：截止 10:30 / 11:30 / 14:00 / 15:00 --- */
+function renderHourTable(pday, pfull) {
+  const cutLabels = ['1030', '1130', '1400', '1500'];
+  const my = S.minute['sh000001'], myy = S.minute['sz399106'];
+  const y = S.hist['sz399106'];
+  const py = (pday && y) ? y.find(d => d.date === pday.date) : null;
+  cutLabels.forEach((lbl, i) => {
+    const idx = barIndexOfLabel(lbl);           // 今日曲线上的下标
+    let tVal = null;
+    if (my && myy && my.bars.length && idx >= 0) {
+      const kk = Math.min(idx, my.bars.length - 1, myy.bars.length - 1);
+      if (idx <= my.bars.length - 1) tVal = my.bars[kk].a + myy.bars[kk].a;
+      else if (lbl === '1500' && my.bars.length >= 241) tVal = my.bars[240].a + myy.bars[240].a;
+    }
+    let pVal = null;
+    if (pday && py) {
+      const kk = Math.min(idx, pday.bars.length - 1, py.bars.length - 1);
+      pVal = pday.bars[kk].a + py.bars[kk].a;
+    }
+    $('hToday' + (i + 1)).textContent = tVal ? fmtMoney(tVal / 1e8) : '--';
+    $('hPrev' + (i + 1)).textContent = pVal ? fmtMoney(pVal / 1e8) : '--';
+    const dEl = $('hDiff' + (i + 1));
+    if (tVal && pVal) {
+      const d = (tVal - pVal) / 1e8;
+      dEl.textContent = `${sign(d)}${Math.abs(d) >= 10000 ? (d / 10000).toFixed(2) + '万亿' : Math.round(d) + '亿'}`;
+      dEl.style.color = d > 0 ? 'var(--up)' : d < 0 ? 'var(--dn)' : 'var(--dim)';
+    } else { dEl.textContent = '--'; dEl.style.color = ''; }
+  });
+}
+
+function renderVol() {
+  const svg = $('volSvg'); if (!svg) return;
+  const W = 680, H = 230, PL = 56, PR = 14, PT = 14, PB = 26;
+  const cur = buildAmtCurve();
+  const pday = prevTradingDay();
+  const y = S.hist['sz399106'];
+  const py = (pday && y) ? y.find(d => d.date === pday.date) : null;
+  if (!cur || !cur.length || !pday || !py) {
+    svg.innerHTML = `<text x="340" y="115" fill="#5d6577" font-size="12" text-anchor="middle">等待数据…</text>`;
+    return;
+  }
+  const n = pday.bars.length;
+  const prevCurve = [];
+  for (let i = 0; i < n; i++) prevCurve.push(pday.bars[i].a + (py.bars[i] ? py.bars[i].a : 0));
+  const full = prevCurve[n - 1] || Math.max(...prevCurve);
+  /* 预测曲线：今日最新累计 ÷ 昨日同时刻占比，一路推到 15:00 */
+  const sh = S.snap['sh000001'], sz = S.snap['sz399106'];
+  const nowAmt = (sh && sz) ? (sh.amt + sz.amt) * 1e4 : null;
+  const k = cur.length;
+  let estCurve = null;
+  if (nowAmt && k < n && prevCurve[k - 1] > 0) {
+    const est = nowAmt / (prevCurve[k - 1] / full);
+    estCurve = [];
+    for (let i = 0; i < n; i++) estCurve.push(i < k - 1 ? null : est * (prevCurve[i] / full));
+  }
+  const maxV = Math.max(full, ...cur.map(p => p.v), ...(estCurve ? estCurve.filter(v => v) : [0])) * 1.06;
+  const X = i => PL + (W - PL - PR) * (i / (n - 1));
+  const Y = v => H - PB - (H - PT - PB) * (v / maxV);
+  const line = (arr, key) => arr.map((p, i) => (i ? 'L' : 'M') + X(i).toFixed(1) + ' ' + Y(key(p)).toFixed(1)).join(' ');
+
+  let out = '';
+  for (let g = 0; g <= 4; g++) {
+    const v = maxV * g / 4, yy = Y(v);
+    out += `<line x1="${PL}" y1="${yy.toFixed(1)}" x2="${W - PR}" y2="${yy.toFixed(1)}" stroke="#222736"/>`;
+    out += `<text x="${PL - 6}" y="${(yy + 3.5).toFixed(1)}" fill="#5d6577" font-size="9.5" text-anchor="end">${(v / 1e8 / 1e4).toFixed(2)}万亿</text>`;
+  }
+  /* 昨日曲线（橙） */
+  out += `<path d="${line(prevCurve, v => v)}" fill="none" stroke="#f5a623" stroke-width="1.9" opacity=".92"/>`;
+  /* 预测曲线（品红虚线，从当前点延伸到 15:00） */
+  if (estCurve) {
+    let d = '', started = false;
+    for (let i = 0; i < n; i++) {
+      const v = estCurve[i]; if (v == null) continue;
+      d += (started ? 'L' : 'M') + X(i).toFixed(1) + ' ' + Y(v).toFixed(1) + ' ';
+      started = true;
+    }
+    out += `<path d="${d}" fill="none" stroke="#e84393" stroke-width="1.8" stroke-dasharray="7 5" opacity=".95"/>`;
+    const endY = Y(estCurve[n - 1]);
+    out += `<circle cx="${X(n - 1).toFixed(1)}" cy="${endY.toFixed(1)}" r="3.2" fill="#e84393"/>`;
+    out += `<text x="${X(n - 1) - 6}" y="${(endY - 8).toFixed(1)}" fill="#e84393" font-size="10" text-anchor="end">预测 ${(estCurve[n - 1] / 1e8 / 1e4).toFixed(2)}万亿</text>`;
+  }
+  /* 今日曲线（蓝） + 当前点 */
+  const cp = line(cur, p => p.v);
+  out += `<path d="${cp}" fill="none" stroke="#4488ff" stroke-width="2.2"/>`;
+  const lastX = X(cur.length - 1), lastV = cur[cur.length - 1].v;
+  out += `<circle cx="${lastX.toFixed(1)}" cy="${Y(lastV).toFixed(1)}" r="3.2" fill="#4488ff"/>`;
+  /* x 轴 */
+  ['0930', '1030', '1130', '1400', '1500'].forEach(lbl => {
+    const idx = barIndexOfLabel(lbl);
+    if (idx < 0 || idx >= n) return;
+    out += `<text x="${X(idx).toFixed(1)}" y="${H - 7}" fill="#5d6577" font-size="9.5" text-anchor="middle">${lbl.slice(0, 2)}:${lbl.slice(2)}</text>`;
+  });
+  svg.innerHTML = out;
+}
+
+/* --- 逐分钟较昨日增减柱状图：今日累计 − 昨日同时刻（红放量 / 绿缩量） --- */
+/* --- 逐分钟较昨日增减柱状图：今日累计 − 昨日同时刻（红放量 / 绿缩量）
+       坐标轴与上方成交额曲线图完全对齐（同 PL/PR/x刻度），量程取自身数据自适应 --- */
+function amtChartGeom() { return { W: 680, PL: 56, PR: 14 }; }
+function renderDiff() {
+  const svg = $('diffSvg'); if (!svg) return;
+  const G = amtChartGeom();
+  const W = G.W, PL = G.PL, PR = G.PR;      // 与 renderVol 完全一致
+  const H = 150, PT = 8, PB = 18;
+  const cur = buildAmtCurve();
+  const pday = prevTradingDay();
+  const y = S.hist['sz399106'];
+  const py = (pday && y) ? y.find(d => d.date === pday.date) : null;
+  if (!cur || !cur.length || !pday || !py) {
+    svg.innerHTML = `<text x="340" y="78" fill="#5d6577" font-size="12" text-anchor="middle">等待数据…</text>`;
+    return;
+  }
+  const diffs = [];
+  for (let i = 0; i < cur.length; i++) {
+    if (i >= pday.bars.length) break;
+    const pv = pday.bars[i].a + (py.bars[i] ? py.bars[i].a : 0);
+    if (pv > 0) diffs.push((cur[i].v - pv) / 1e8);   // 亿元
+  }
+  if (!diffs.length) { svg.innerHTML = ''; return; }
+  const maxAbs = Math.max(1, ...diffs.map(Math.abs)) * 1.12;
+  const zeroY = PT + (H - PT - PB) / 2;               // 0 轴居中
+  const n = diffs.length;
+  /* x 映射与 renderVol 相同：按全天 241 根归一化，与上方曲线的 x 轴严格对齐 */
+  const nFull = pday.bars.length;
+  const bw = (W - PL - PR) / (nFull - 1), cw = Math.max(1, bw * 0.72);
+  const X = i => PL + (W - PL - PR) * (i / (nFull - 1));
+  let out = '';
+  // 0 轴
+  out += `<line x1="${PL}" y1="${zeroY}" x2="${W - PR}" y2="${zeroY}" stroke="#3a4152" stroke-width="1"/>`;
+  // 柱
+  for (let i = 0; i < n; i++) {
+    const v = diffs[i];
+    const x = X(i) - cw / 2;
+    const hPx = Math.abs(v) / maxAbs * (H - PT - PB) / 2;
+    const col = v > 0 ? '#ff4444' : '#00cc66';
+    const yy = v > 0 ? zeroY - hPx : zeroY;
+    out += `<rect x="${x.toFixed(1)}" y="${yy.toFixed(1)}" width="${cw.toFixed(1)}" height="${Math.max(0.5, hPx).toFixed(1)}"
+      fill="${col}" opacity=".85"><title>${fmtBarTime(cur[i].t)} 较昨日 ${sign(v)}${v.toFixed(0)}亿</title></rect>`;
+  }
+  // 末端数值标注
+  const last = diffs[n - 1];
+  out += `<text x="${(X(n - 1) + cw).toFixed(1)}" y="${(last > 0 ? zeroY - Math.abs(last) / maxAbs * (H - PT - PB) / 2 - 3 : zeroY + Math.abs(last) / maxAbs * (H - PT - PB) / 2 + 9).toFixed(1)}"
+    fill="${last > 0 ? '#ff4444' : '#00cc66'}" font-size="10" text-anchor="end">${sign(last)}${last.toFixed(0)}亿</text>`;
+  // x 轴时间：与 renderVol 相同的刻度、相同的位置
+  ['0930', '1030', '1130', '1400', '1500'].forEach(lbl => {
+    const idx = barIndexOfLabel(lbl);
+    if (idx < 0 || idx >= nFull) return;
+    out += `<text x="${X(idx).toFixed(1)}" y="${H - 5}" fill="#5d6577" font-size="9" text-anchor="middle">${lbl.slice(0, 2)}:${lbl.slice(2)}</text>`;
+  });
+  svg.innerHTML = out;
+  const el = $('diffNow');
+  if (el) {
+    el.textContent = `当前 ${sign(last)}${Math.abs(last) >= 10000 ? (last / 10000).toFixed(2) + '万亿' : last.toFixed(0) + '亿'}`;
+    el.style.color = last > 0 ? 'var(--up)' : 'var(--dn)';
+  }
+}
+function barIndexOfLabel(lbl) {
+  const h = +lbl.slice(0, 2), m = +lbl.slice(2);
+  const tot = h * 60 + m;
+  if (tot < 570 || tot > 900) return -1;
+  if (tot <= 690) return tot - 570;
+  if (tot < 780) return 120;
+  return 121 + (tot - 780);
+}
+
+/* =========================================================================
+   8. 渲染 —— 指数卡（含分时 SVG + hover 十字线）
+   ========================================================================= */
+/* 卡片占位：0=北证50(底部左) 1..4=左列2×2(同花顺全A/平均股价/上证/创业板) 5=科创50(底部右) */
+const CARD_SLOT = ['card-idx2', 'card-idx3', 'card-idx4', 'card-idx5', 'card-idx0', 'card-idx6'];
+function buildCards() {
+  CARD_DEF.forEach((d, i) => {
+    const host = $(CARD_SLOT[i]); if (!host) return;
+    host.innerHTML = `
+      <div class="ih">
+        <span class="iname">${d.name}</span>
+        ${d.tag ? `<span class="itag">${d.tag}</span>` : ''}
+        <span class="ichg" id="chg-${i}">--</span>
+      </div>
+      <div class="ip mono"><span id="px-${i}">--</span><small id="pu-${i}"></small></div>
+      <svg class="spark" id="spark-${i}" viewBox="0 0 320 96" preserveAspectRatio="none"></svg>
+      <div class="if"><span id="fl-${i}">--</span><span id="fr-${i}"></span></div>
+      <div class="tt" id="tt-${i}"></div>`;
+    const svg = $('spark-' + i), card = host, tt = $('tt-' + i);
+    let geo = null;
+    svg.addEventListener('mousemove', ev => {
+      if (!geo || !geo.points.length) return;
+      const r = svg.getBoundingClientRect();
+      const rel = Math.max(0, Math.min(1, (ev.clientX - r.left) / r.width));
+      /* 槽位坐标反查：先把鼠标 x 换算成 241 槽位值，再找最近的数据点 */
+      const PLr = SPARK_PL / SPARK_W, PRr = SPARK_PR / SPARK_W;
+      const slotF = (rel - PLr) / (1 - PLr - PRr) * SPARK_SLOT_MAX;
+      let idx;
+      if (geo.slots && geo.slots.length === geo.points.length) {
+        idx = 0; let best = Infinity;
+        for (let k = 0; k < geo.slots.length; k++) {
+          const dd = Math.abs(geo.slots[k] - slotF);
+          if (dd < best) { best = dd; idx = k; }
+        }
+      } else {
+        idx = Math.max(0, Math.min(geo.points.length - 1, Math.round(slotF / SPARK_SLOT_MAX * (geo.points.length - 1))));
+      }
+      const p = geo.points[idx];
+      const relTxt = geo.pctMode
+        ? `<span style="color:${p >= 0 ? '#ff4444' : '#00cc66'}">${sign(p)}${p.toFixed(2)}%</span>`
+        : (geo.prec > 0
+          ? `<span style="color:${p >= geo.prec ? '#ff4444' : '#00cc66'}">${sign(p / geo.prec - 1)}${(p / geo.prec * 100 - 100).toFixed(2)}%</span>`
+          : '');
+      tt.innerHTML = `<b>${geo.lab(idx)}</b> ${p.toFixed(geo.dec)}${geo.unit} ${relTxt}`;
+      const pr = card.getBoundingClientRect();
+      tt.style.left = (ev.clientX - pr.left) + 'px';
+      tt.style.top = (ev.clientY - pr.top - 8) + 'px';
+      tt.classList.add('show');
+    });
+    svg.addEventListener('mouseleave', () => tt.classList.remove('show'));
+    card.__setGeo = g2 => { geo = g2; };
+  });
+}
+const SPARK_W = 320, SPARK_H = 96;
+const SPARK_PL = 34, SPARK_PR = 18, SPARK_PT = 6, SPARK_PB = 14;   // PR 收窄：右侧价格/涨跌幅标签已删；PB 加高给横轴时间刻度留位
+const SPARK_SLOT_MAX = 241;                                        // 0=09:30 … 120=11:30 121=13:00 … 241=15:00
+function drawSpark(i, points, prec, dec, unit, lab, color, pctMode, times) {
+  const svg = $('spark-' + i); if (!svg) return;
+  const card = $(CARD_SLOT[i]);
+  /* 槽位映射：times[k]='HHMM' → 固定分钟槽位；无 times 退回等分 */
+  const slotOf = k => {
+    if (times && times[k]) {
+      const s = barIndexOfLabel(String(times[k]).replace(':', ''));
+      if (s >= 0 && s <= SPARK_SLOT_MAX) return s;
+    }
+    return Math.round(k / (points.length - 1) * SPARK_SLOT_MAX);
+  };
+  const slots = (points || []).map((_, k) => slotOf(k));
+  if (card.__setGeo) card.__setGeo({ points: points || [], prec, dec, unit, lab, pctMode, slots });
+  if (!points || points.length < 2) {
+    svg.innerHTML = `<text x="160" y="46" fill="#5d6577" font-size="11" text-anchor="middle">${pctMode ? '本页采样中，开盘后自动绘制' : '暂无分时数据'}</text>`;
+    return;
+  }
+  const PL = SPARK_PL, PR = SPARK_PR, PT = SPARK_PT, PB = SPARK_PB;
+  /* Y 域：数据 min/max + 12% 余量；域过窄时按基线 0.4% 保底扩展 */
+  let lo = Math.min(...points), hi = Math.max(...points);
+  const minSpread = Math.max(Math.abs(prec) * 0.004, 0.3);
+  if (hi - lo < minSpread) { const c = (hi + lo) / 2; lo = c - minSpread / 2; hi = c + minSpread / 2; }
+  const padY = (hi - lo) * 0.12; lo -= padY; hi += padY;
+  const fmtAxis = v => Math.abs(v) >= 1000 ? v.toFixed(0) : v.toFixed(dec);
+  const X = s => PL + (SPARK_W - PL - PR) * (s / SPARK_SLOT_MAX);
+  const Y = v => PT + (SPARK_H - PT - PB) * (1 - (v - lo) / (hi - lo));
+  const path = points.map((p, k) => (k ? 'L' : 'M') + X(slots[k]).toFixed(1) + ' ' + Y(p).toFixed(1)).join(' ');
+  const last = points[points.length - 1];
+  const fill = color || (last >= prec ? '#ff4444' : '#00cc66');
+  const gid = 'sg' + i;
+  let out = `<defs><linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="${fill}" stop-opacity=".28"/>
+      <stop offset="100%" stop-color="${fill}" stop-opacity=".02"/></linearGradient></defs>`;
+  /* 基线（昨收/基准值）：域内时画灰虚线并左标数值 */
+  const baseY = (prec >= lo && prec <= hi) ? Y(prec).toFixed(1) : null;
+  if (baseY) out += `<line x1="${PL}" y1="${baseY}" x2="${SPARK_W - PR}" y2="${baseY}" stroke="#3a4152" stroke-width="1" stroke-dasharray="3,3"/>`;
+  /* 主线 + 渐变（横轴固定 241 槽，数据未走到的时段留白不隐藏刻度） */
+  out += `<path d="${path} L${X(slots[points.length - 1]).toFixed(1)} ${SPARK_H - PB} L${X(slots[0]).toFixed(1)} ${SPARK_H - PB} Z" fill="url(#${gid})" opacity=".55"/>`;
+  out += `<path d="${path}" fill="none" stroke="${fill}" stroke-width="1.5" stroke-linejoin="round"/>`;
+  /* 左轴：上界 / 基线 / 下界 */
+  out += `<text x="${PL - 3}" y="${PT + 8}" fill="#8b93a7" font-size="9" text-anchor="end">${fmtAxis(hi)}</text>`;
+  out += `<text x="${PL - 3}" y="${SPARK_H - PB + 4}" fill="#8b93a7" font-size="9" text-anchor="end">${fmtAxis(lo)}</text>`;
+  if (baseY) out += `<text x="${PL - 3}" y="${(+baseY + 3).toFixed(1)}" fill="#5d6577" font-size="9" text-anchor="end">${fmtAxis(prec)}</text>`;
+  /* 右轴/右上角悬浮标签（线尾价格、图内涨跌幅）已删 —— 与指数风格九宫格版式统一 */
+  /* 横轴：固定分时刻度（与"逐分钟较昨日增量"图同款），数据未到也显示 */
+  [[0, '09:30'], [60, '10:30'], [120, '11:30/13:00'], [181, '14:00'], [241, '15:00']].forEach(([s, lb]) => {
+    const xx = X(s).toFixed(1);
+    out += `<text x="${xx}" y="${SPARK_H - 3}" fill="#5d6577" font-size="8.5" text-anchor="${s === 0 ? 'start' : s === SPARK_SLOT_MAX ? 'end' : 'middle'}">${lb}</text>`;
+    out += `<line x1="${xx}" y1="${PT}" x2="${xx}" y2="${SPARK_H - PB}" stroke="#222736" stroke-width="0.5"/>`;
+  });
+  /* 午休分隔虚线 */
+  const noonX = X(120.5).toFixed(1);
+  out += `<line x1="${noonX}" y1="${PT}" x2="${noonX}" y2="${SPARK_H - PB}" stroke="#2c3344" stroke-width="1" stroke-dasharray="2,3"/>`;
+  svg.innerHTML = out;
+}
+
+function renderCards() {
+  CARD_DEF.forEach((d, i) => {
+    let price = null, pct = null, prec = null, curve = null, unit = '', dec = 2, lab = null, foot = '', right = '';
+    let color = null, pctMode = false, times = null;
+    if (d.kind === 'idx') {
+      const s = S.snap[d.key];
+      if (s) { price = s.price; pct = s.pct; prec = s.prev; }
+      const m = S.minute[d.key];
+      if (m && m.bars.length) { curve = m.bars.map(b => b.p); lab = idx => fmtBarTime(S.minute[d.key].bars[idx].t); times = m.bars.map(b => b.t); }
+      if (m) prec = m.prec || prec;
+      if (s) right = `额 ${fmtMoney(s.amt / 1e4)}`;
+      foot = s ? `昨收 ${fmt2(prec)}` : '快照缺失';
+      unit = '';
+    } else if (d.key === 'avg') {
+      /* 东财官方 800005：trends2 分时序列 + preClose 昨收 */
+      const e = emAvgLast();
+      if (e) {
+        curve = e.pts.map(o => o.p);
+        price = e.p; prec = e.pre;
+        pct = (price / prec - 1) * 100;
+        lab = idx => fmtBarTime(e.pts[idx].t);
+        times = e.pts.map(o => o.t);
+        dec = 2; unit = '元';
+        foot = `昨收 ${fmt2(prec)}`;
+        right = '东财 800005 官方';
+      } else {
+        foot = '等待东财均价数据';
+        right = '东财 800005 官方';
+      }
+    } else if (d.kind === 'thsIdx') {
+      /* 同花顺全A(沪深) 883421 官方指数：价格/涨跌幅/涨跌家数/成交额均为接口直供 */
+      const a = S.thsA;
+      if (a) {
+        price = a.price; pct = a.pct; prec = a.prev;
+        right = `额 ${fmtMoney(a.amt / 1e8)}`;
+        foot = `${fmtInt(a.up)}涨 / ${fmtInt(a.dn)}跌 · 共${fmtInt(a.total)}只`;
+      } else {
+        foot = '等待同花顺数据';
+      }
+      /* 分时：v6/time 官方点位序列（若接口未就绪退回 up-dn 净涨差宽度线） */
+      const trd = a && a.trend;
+      if (trd && trd.length > 1 && a.prevTrend) {
+        curve = trd.map(o => o.p);
+        prec = a.prevTrend;
+        unit = ''; dec = 2;
+        lab = idx => fmtBarTime(trd[idx].t);
+        times = trd.map(o => o.t);
+        drawSpark(i, curve, prec, dec, unit, lab, null, false, times);
+        $('px-' + i).textContent = fmt2(price, dec);
+        $('pu-' + i).textContent = '';
+        const ce0 = $('chg-' + i);
+        ce0.className = 'ichg ' + (pct == null ? 'f' : cls(pct));
+        ce0.textContent = pct == null ? '--' : `${sign(pct)}${fmt2(pct)}%`;
+        $('fl-' + i).textContent = foot; $('fr-' + i).textContent = right;
+        return;
+      }
+      const cv = S.ths && S.ths.curve;
+      if (cv && cv.length > 1) {
+        curve = cv.map(p => p.up - p.dn);
+        const lo = Math.min(...curve), hi = Math.max(...curve);
+        prec = (lo + hi) / 2;                 // 中线作基准
+        unit = '家'; dec = 0;
+        lab = idx => { const d0 = new Date(cv[idx].ts); return pad(d0.getHours()) + ':' + pad(d0.getMinutes()); };
+        times = cv.map(p => '' + pad(new Date(p.ts).getHours()) + pad(new Date(p.ts).getMinutes()));
+        color = '#4488ff';
+        drawSpark(i, curve, prec, 0, '家', lab, color, false, times);
+        $('px-' + i).textContent = a ? (a.up - a.dn > 0 ? '+' : '') + fmtInt(a.up - a.dn) : '--';
+        $('pu-' + i).textContent = '家净涨';
+        const ce0 = $('chg-' + i);
+        ce0.className = 'ichg ' + (pct == null ? 'f' : cls(pct));
+        ce0.textContent = pct == null ? '--' : `${sign(pct)}${fmt2(pct)}%`;
+        $('fl-' + i).textContent = foot; $('fr-' + i).textContent = right;
+        return;
+      }
+      pctMode = false; unit = ''; dec = 2;
+    } else {
+      const eq = S.scan ? S.scan.eq : null;
+      price = eq; pct = eq; prec = 0; unit = '%';
+      curve = S.eqCurve.length > 1 ? S.eqCurve.map(p => p.v) : null;
+      lab = idx => S.eqCurve[idx] ? S.eqCurve[idx].t.slice(0, 2) + ':' + S.eqCurve[idx].t.slice(2) : '';
+      foot = S.scan ? `${fmtInt(S.scan.up)}涨 / ${fmtInt(S.scan.dn)}跌` : '腾讯自扫中…';
+      right = `采样 ${S.eqCurve.length} 点`;
+    }
+    $('px-' + i).textContent = price == null ? '--' : fmt2(price, dec);
+    $('pu-' + i).textContent = unit;
+    const ce = $('chg-' + i);
+    ce.className = 'ichg ' + (pct == null ? 'f' : cls(pct));
+    ce.textContent = pct == null ? '--' : `${sign(pct)}${fmt2(pct)}%`;
+    $('fl-' + i).textContent = foot;
+    $('fr-' + i).textContent = right;
+    drawSpark(i, curve && curve.length > 1 ? curve : null, prec || 0, dec, unit, lab, color, pctMode, times);
+  });
+  renderAmt();
+}
+function fmtBarTime(t) { return t.length === 4 ? t.slice(0, 2) + ':' + t.slice(2) : t; }
+
+/* =========================================================================
+   9. 调度器
+   ========================================================================= */
+let cdTimer = null, nextSnapAt = 0, rot = 0;
+/** 分时欠账检测：任一核心指数距上次分时成功拉取超过 90s 即视为掉队 */
+function minuteBacklog() {
+  const now = Date.now();
+  return IDX_CORE.some(c => {
+    const m = S.minute[c];
+    return !m || !m._okAt || now - m._okAt > 90000;
+  });
+}
+function tickCountdown() {
+  const left = Math.max(0, Math.round((nextSnapAt - Date.now()) / 1000));
+  $('countdown').textContent = left;   // 顶栏显示「N s后刷新」，这里只给数字
+}
+function schedule() {
+  const p = phase();
+  const snapMs = (p === 'am' || p === 'pm') ? CFG.snapFast
+    : (p === 'auction' || p === 'preopen') ? 5000
+    : p === 'pre' ? CFG.snapIdle
+    : p === 'noon' ? CFG.snapIdle : CFG.snapClosed;
+  clearTimeout(schedule._t);
+  schedule._t = setTimeout(async () => {
+    await pullSnap(); renderCards(); renderAmt();
+    nextSnapAt = Date.now() + snapMs;
+    schedule();
+  }, snapMs);
+  nextSnapAt = Date.now() + snapMs;
+
+  // 分时轮转：每 tick 拉一只，但只要队列里有"欠账"（距上次成功>90s 的）优先补拉两只
+  clearInterval(schedule._m);
+  const mg = (p === 'am' || p === 'pm') ? CFG.minuteGap : p === 'auction' ? 20000 : p === 'noon' ? 45000 : 0;
+  if (mg) {
+    schedule._m = setInterval(async () => {
+      if (!isLive(phase())) return;
+      const pull = async code => { try { await pullMinute(code); } catch (e) { } };
+      if (minuteBacklog()) {          // 有欠账：本轮连拉两只追进度
+        await pull(IDX_CORE[rot % IDX_CORE.length]); rot++;
+        await pull(IDX_CORE[rot % IDX_CORE.length]); rot++;
+      } else {
+        await pull(IDX_CORE[rot % IDX_CORE.length]); rot++;
+      }
+      renderCards();
+    }, mg);
+  }
+  // 同花顺主源（涨跌家数）；腾讯自扫仅手动按钮触发
+  clearInterval(schedule._s);
+  if (p === 'am' || p === 'pm' || p === 'auction') {
+    schedule._s = setInterval(() => { if (isLive(phase())) pullThs(); }, CFG.thsGap);
+  }
+  // 东财均价 800005（盘中 30s 轮询，非盘中只在 schedule 首次拉一次）
+  clearInterval(schedule._e);
+  if (p === 'am' || p === 'pm' || p === 'auction') {
+    schedule._e = setInterval(() => { if (isLive(phase())) pullEmAvg().then(renderCards); }, 30000);
+  } else {
+    pullEmAvg().then(renderCards);
+  }
+  // 市场状态
+  clearInterval(schedule._k);
+  schedule._k = setInterval(() => { if (phase() !== 'weekend' || !S.mkt) pullMktStat(); }, CFG.mktGap);
+}
+function bootTime() {
+  $('dataTime').textContent = new Date().toLocaleTimeString('zh-CN');
+}
+
+/* =========================================================================
+   10. 初始化
+   ========================================================================= */
+async function init() {
+  buildCards();
+  bootTime();
+
+  $('codeCnt').textContent = fmtInt(codeList().length);
+
+  ['snap', 'min', 'hist', 'ths', 'em', 'scan', 'mkt'].forEach(k => lamp(k, 'wait', '尚未请求'));
+
+  await Promise.all([
+    pullSnap().then(pullMktStat),
+    pullHist('sh000001'),
+    pullHist('sz399106'),
+    pullMinute('sh000001'),
+    pullThs(),
+    pullEmAvg()
+  ]);
+  renderCards();
+  // 其余指数分时：错峰补一轮
+  for (const c of ['sz399106', 'bj899050', 'sz399006', 'sh000688']) {
+    await pullMinute(c); await sleep(260); renderCards();
+  }
+  renderCards();
+  pullScan();
+  setInterval(pullScan, 5 * 60 * 1000);   // 七改：涨跌幅分布/等权每 5 分钟自动刷新          // 首轮腾讯校准扫描（收盘后也能看到最近交易日收盘情况）
+  pullThs();           // 首轮同花顺数据（若上面并发轮已成功则为刷新）
+
+  cdTimer = setInterval(tickCountdown, 1000);
+  tickCountdown();
+  schedule();
+  initUs();   // 美股核心栏目（固定 16 只 · 腾讯快照+东财备源）
+  pullZb();            // 涨停强度/炸板率：加载即首刷一次（满足"首次打开自动刷新"）
+  pullLb();            // 连板高度：加载即首刷一次
+  zbSchedule();        // 自调度：交易时段60s，其余加载一次+6h
+  setInterval(() => { if (phase() === 'pre' || phase() === 'auction') pullHist('sh000001', true); }, 300000);
+}
+/* ---- 涨停强度/炸板率刷新调度：A股交易日 9:15-15:00 → 60s；其余 → 加载一次 + 6h ----
+   非交易时段同花顺返回上一交易日收盘静态值，无需高频；6h 仅用于页面久挂后自动探活。 */
+function zbSchedule() {
+  clearTimeout(zbSchedule._t);
+  const fast = isTradeDay() && inTradeWindow();
+  zbSchedule._t = setTimeout(async () => {
+    try { await pullZb(); } catch (e) { }
+    try { await pullLb(); } catch (e) { }
+    zbSchedule();
+  }, fast ? 60000 : 21600000);   // 60s / 6h
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { pullSnap().then(renderCards); } });
+/* 窗口缩放：重绘涨跌幅分布表（防抖 200ms） */
+window.addEventListener('resize', () => {
+  clearTimeout(window._histRz);
+  window._histRz = setTimeout(() => { renderHist(); }, 200);
+});
+init();
+
+
+/* =========================================================================
+   12. 指数风格九宫格（同花顺分时版式：头部五要素+双轴+昨收红线+分钟量柱）
+   883系（同花顺板块指数）: d.10jqka v6/time/bk_XXX/last.js（免登录，偶发502自动重试）
+     data 行格式: HHMM,点位,分钟成交额,累计均价,分钟成交量  ·  pre=昨收
+   中证1000/中证红利/昨日涨停(BK1050含一字)/昨日连板(BK1051含一字): 东财 trends2（f51时间,f53现价,f57分钟成交额(元)）
+   版式对标同花顺分时小图：白细线 + 昨收红虚线 + 左价格轴/右涨幅轴 + 底部量柱 + 居中成交额
+   ========================================================================= */
+const IDX9_DEFAULT = [
+  { n: '上证50',   code: '883301', src: 'ths', secid: null },
+  { n: '沪深300',  code: '883300', src: 'ths', secid: null },
+  { n: '中证1000', code: '000852', src: 'em',  secid: '1.000852' },
+  { n: '低价股',   code: '883960', src: 'ths', secid: null },
+  { n: '百元股',   code: '883916', src: 'ths', secid: null },
+  { n: '微盘股',   code: '883418', src: 'ths', secid: null },
+  { n: '中证红利', code: '000922', src: 'em',  secid: '1.000922' },
+  { n: '昨日涨停', code: 'BK1050', src: 'em',  secid: '90.BK1050' },
+  { n: '昨日连板', code: 'BK1051', src: 'em',  secid: '90.BK1051' }
+];
+/* 默认指数权威 secid 映射：code -> 正确的东财 secid（防止重号代码被误取，如 000852=石化机械 vs 中证1000） */
+const I9_AUTH = {};
+IDX9_DEFAULT.forEach(o => { if (o.secid) I9_AUTH[o.code] = o.secid; });
+/* 自定义列表：localStorage 持久化（wbv2.idx9list.v1），无存储用默认九格；格局 wbv2.idx9cols = 3/4 */
+const I9KEY = 'wbv2.idx9list.v1', I9COLKEY = 'wbv2.idx9cols';
+function i9LoadList() {
+  let arr = null;
+  try { arr = JSON.parse(localStorage.getItem(I9KEY) || 'null'); } catch (e) { arr = null; }
+  if (!Array.isArray(arr) || !arr.length) return IDX9_DEFAULT.map(o => ({ ...o }));
+  return arr.map(o => {
+    const item = { n: o.n, code: o.code, src: o.src || 'em', secid: o.secid || null };
+    // 默认指数代码强制用权威 secid，覆盖任何被污染的存储值（防重号误取，如 000852）
+    if (I9_AUTH[item.code]) item.secid = I9_AUTH[item.code];
+    return item;
+  });
+}
+function i9SaveList() { try { localStorage.setItem(I9KEY, JSON.stringify(IDX9_DEF)); } catch (e) { } }
+let i9Cols = (function () { try { return localStorage.getItem(I9COLKEY) === '4' ? 4 : 3; } catch (e) { return 3; } })();
+let IDX9_DEF = i9LoadList();   // 可变：自选变更时整体替换（直接存对象数组）
+/* pts: code -> [{t,p,a(分钟额)}] · pre: 昨收 · a 字段保留供量柱使用 */
+const I9 = { pts: {}, pre: {}, ok: 0, svgH: 0, date: {}, amtY: {} };   // amtY: code->昨日全天成交额(元，best-effort，无则 null)
+
+/* ---- 九宫格 / 炸板率刷新调度：A股交易日 9:15-15:00 → 60s；其余 → 加载一次 + 6h ----
+   固定休市规则（只按"月-日"判，不依赖年份，永久免维护）：
+     1) 周六、周日 必不开盘
+     2) 元旦 1月1日
+     3) 五一 5月1日
+     4) 国庆 10月1日-10月7日
+   交易时段每分钟刷一次；其余时段加载首刷+6h，仅页面久挂自动探活，不误拉静态值。 */
+function ymd(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+function isTradeDay(d) {
+  d = d || new Date();
+  const w = d.getDay();
+  if (w === 0 || w === 6) return false;                  // 周六周日必休
+  const md = (d.getMonth() + 1) * 100 + d.getDate();     // 月日数字，如 101=1/1
+  if (md === 101) return false;                          // 元旦 1/1
+  if (md === 501) return false;                          // 五一 5/1
+  if (md >= 1001 && md <= 1007) return false;            // 国庆 10/1-10/7
+  return true;
+}
+function inTradeWindow(d) { d = d || new Date(); const m = d.getHours() * 60 + d.getMinutes(); return m >= 555 && m <= 900; }  // 9:15-15:00
+
+/** 同花顺 v6/time 分时（带 502 自动重试，共 3 次，间隔 700ms） */
+async function i9PullThs(code) {
+  for (let k = 0; k < 3; k++) {
+    try {
+      const { txt } = await fetchText('https://d.10jqka.com.cn/v6/time/bk_' + code + '/last.js', false);
+      const m = txt.match(/\((\{.*\})\)/);
+      if (!m) throw new Error('响应异常');
+      const j = JSON.parse(m[1])['bk_' + code] || {};
+      const pts = String(j.data || '').split(';').filter(Boolean).map(s => {
+        const a = s.split(',');
+        return { t: a[0], p: +a[1], a: +a[2] || 0 };   // a=单分钟成交额(元)
+      }).filter(o => o.p > 0);
+      if (!pts.length) throw new Error('无分时点');
+      return { pts, pre: +j.pre || 0 };
+    } catch (e) {
+      if (k === 2) throw e;
+      await sleep(700);
+    }
+  }
+}
+/** 东财 trends2 分时（f57=单分钟成交额元 · preClose 昨收） */
+async function i9PullEmSec(secid) {
+  const { txt } = await fetchText('https://push2delay.eastmoney.com/api/qt/stock/trends2/get?secid=' + secid +
+    '&fields1=f1,f2,f3,f7,f8&fields2=f51,f53,f57&iscr=0&ndays=1');
+  const j = JSON.parse(txt);
+  const dd = j && j.data;
+  if (!dd || !Array.isArray(dd.trends) || !dd.trends.length) throw new Error('东财无分时');
+  const pts = dd.trends.map(row => {
+    const f = String(row).split(',');
+    return { t: f[0].slice(11, 13) + f[0].slice(14, 16), p: +f[1], a: +f[2] || 0 };
+  }).filter(o => o.p > 0);
+  if (!pts.length) throw new Error('分时点全无效');
+  const date = String(dd.trends[0]).split(',')[0].slice(0, 10);   // '2026-09-18'
+  return { pts, pre: +dd.preClose || 0, date };
+}
+/** 东财分时拉取：默认指数已带权威 secid，直接用、不做危险的 0./1. 互换（避免重号代码误取，如 000852=石化机械）；
+ *  仅对无权威映射的自定义项保留前缀互换重试，但不再记忆 alt 到 d.secid（防止永久污染） */
+async function i9PullEm(d) {
+  if (d.secid && I9_AUTH[d.code] === d.secid) {
+    return await i9PullEmSec(d.secid);
+  }
+  try {
+    return await i9PullEmSec(d.secid);
+  } catch (e) {
+    const alt = (d.secid && d.secid.charAt(0) === '1' ? '0.' : '1.') + d.code;
+    const r = await i9PullEmSec(alt);
+    // 注意：不再写回 d.secid，避免重号代码被错误锁定
+    return r;
+  }
+}
+async function i9PullOne(d) {
+  const r = d.src === 'em' ? await i9PullEm(d) : await i9PullThs(d.code);
+  I9.pts[d.code] = r.pts;
+  I9.pre[d.code] = r.pre;
+  if (r.date) I9.date[d.code] = r.date;   // 东财源记录数据日期，供交易日兜底判断
+}
+/** 一轮：九宫格拉取（3 个一批防限流）+ 渲染 + 昨日成交额补充 */
+async function i9Refresh() {
+  let done = 0;
+  for (let g = 0; g < IDX9_DEF.length; g += 3) {
+    await Promise.all(IDX9_DEF.slice(g, g + 3).map(async d => {
+      try { await i9PullOne(d); done++; } catch (e) { /* 本轮失败保留旧数据 */ }
+      /* 顺带异步拉昨日成交额（best-effort，不阻塞渲染） */
+      i9AmtY(d).then(y => { I9.amtY[d.code] = y; i9UpdateAmts(); }).catch(() => {});
+    }));
+  }
+  I9.ok = done;
+  i9Render();
+  i9UpdateAmts();
+  const tEl = $('idx9Time');
+  if (tEl) tEl.textContent = done + '/' + IDX9_DEF.length + ' · ' + new Date().toLocaleTimeString('zh-CN').slice(0, 5);
+}
+/** 数字格式化：≥1万 → x.xx万，≥1亿 → x.xx亿（预留） */
+/** 单卡 SVG：主指数卡同款坐标格式 — 左轴上界/昨收/下界 + 图内右上角涨跌幅 + 渐变面积线（右侧线尾价格标签已移除） */
+/** 成交额格式化（元 → 亿/万，保留 2 位） */
+function fmtYi(v) {
+  if (!(v > 0)) return '--';
+  if (v >= 1e12) return (v / 1e12).toFixed(2) + '万亿';
+  if (v >= 1e8) return (v / 1e8).toFixed(2) + '亿';
+  if (v >= 1e4) return (v / 1e4).toFixed(2) + '万';
+  return v.toFixed(0);
+}
+/** 昨日全天成交额（元）：
+ *  - 883系(ths) → 同花顺板块日线(bk_)，amount 在第 7 位(索引6)
+ *  - em → 先东财日K（个股/板块可用）；东财对「指数」类 secid 返回 102 无数据，
+ *         故失败回退同花顺指数日线(hs_)，中证系列(000xxx)常用 399xxx 做候选兜底 */
+async function i9AmtY(d) {
+  try {
+    if (d.src === 'ths') return await i9AmtYThsBk(d.code);
+    const yEm = await i9AmtYEm(d);
+    if (yEm > 0) return yEm;
+    // 东财对指数/板块常返回 102 无数据，回退同花顺：先指数(hs_)再板块(bk_)
+    return (await i9AmtYThsIdx(d.code)) || (await i9AmtYThsBk(d.code));
+  } catch (e) { return null; }
+}
+/** 东财日K：个股/板块可用；指数返回 102/data:null → 返回 0（触发回退） */
+async function i9AmtYEm(d) {
+  try {
+    const secid = d.secid || ((/^(60|68|90|11|5)/.test(d.code) ? '1.' : '0.') + d.code);
+    const { txt } = await fetchText('https://push2delay.eastmoney.com/api/qt/stock/kline/get?secid=' + secid +
+      '&klt=101&fqt=1&lmt=4&fields1=f1,f2&fields2=f51,f57&iscr=0');
+    const j = JSON.parse(txt);
+    const k = j && j.data && j.data.klines;
+    if (k && k.length >= 2) {
+      const amts = k.map(s => +String(s).split(',')[1] || 0);
+      const y = amts[amts.length - 2];   // 倒数第二根 = 昨交易日
+      return y > 0 ? y : 0;
+    }
+    return 0;
+  } catch (e) { return 0; }
+}
+/** 同花顺板块日线（bk_）：883系走这里 */
+async function i9AmtYThsBk(code) {
+  const { txt } = await fetchText('https://d.10jqka.com.cn/v6/line/bk_' + code + '/01/last.js', false);
+  const m = txt.match(/\((\{.*\})\)/); if (!m) return null;
+  const obj = JSON.parse(m[1]);
+  const dataStr = (obj.data != null) ? obj.data : ((obj['bk_' + code] && obj['bk_' + code].data) || '');
+  return i9AmtYFromRows(dataStr, code);
+}
+/** 同花顺指数/个股日线（hs_）：中证系列 000xxx 常用 399xxx，做候选兜底 */
+async function i9AmtYThsIdx(code) {
+  const cands = [code];
+  if (/^000\d{3}$/.test(code)) cands.push('399' + code.slice(3));
+  else if (/^399\d{3}$/.test(code)) cands.push('000' + code.slice(3));
+  for (const c of cands) {
+    try {
+      const { txt } = await fetchText('https://d.10jqka.com.cn/v6/line/hs_' + c + '/01/last.js', false);
+      const m = txt.match(/\((\{.*\})\)/); if (!m) continue;
+      const obj = JSON.parse(m[1]);
+      const dataStr = (obj.data != null) ? obj.data : ((obj['hs_' + c] && obj['hs_' + c].data) || '');
+      const v = i9AmtYFromRows(dataStr, c);
+      if (v > 0) return v;
+    } catch (e) { /* 试下一个候选 */ }
+  }
+  return null;
+}
+/** 从同花顺日线 data 字符串取倒数第二根(昨日)成交额（索引6，单位元） */
+function i9AmtYFromRows(dataStr, code) {
+  const rows = String(dataStr || '').split(';').filter(Boolean);
+  if (rows.length < 2) return null;
+  const prev = rows[rows.length - 2].split(',');
+  let amt = +prev[6];
+  if (!(amt > 0)) { for (let q = prev.length - 1; q >= 0; q--) { const v = +prev[q]; if (v > 1e9) { amt = v; break; } } }
+  return amt > 0 ? amt : null;
+}
+/** 更新每张卡的成交额对比（今=分时分钟额累加；昨=amtY） */
+function i9UpdateAmts() {
+  IDX9_DEF.forEach((d, i) => {
+    const pts = I9.pts[d.code];
+    const at = $('i9at-' + i), ay = $('i9ay-' + i), ad = $('i9ad-' + i);
+    if (!at) return;
+    const amtT = pts ? pts.reduce((s, o) => s + (o.a || 0), 0) : 0;
+    at.textContent = '今日：' + fmtYi(amtT);
+    const amtY = I9.amtY[d.code];
+    if (ay) ay.textContent = '昨日：' + fmtYi(amtY || 0);
+    if (ad) {
+      if (amtY > 0 && amtT > 0) {
+        const r = (amtT - amtY) / amtY * 100, up = r >= 0;
+        ad.textContent = '(' + (up ? '+' : '') + r.toFixed(0) + '%)';
+        ad.style.color = up ? 'var(--up)' : 'var(--dn)';
+      } else { ad.textContent = ''; ad.style.color = 'var(--dim2)'; }
+    }
+  });
+}
+/** 东财 suggest 搜索（JSONP）：返回 [{code,name,qid(QuoteID)}]，最多 8 条 */
+function i9Search(q) {
+  return new Promise((resolve, reject) => {
+    const cb = 'i9CB' + Math.random().toString(36).slice(2, 8);
+    const sc = document.createElement('script');
+    let done = false;
+    const finish = (ok, data) => {
+      if (done) return; done = true;
+      try { delete window[cb]; } catch (e) { window[cb] = undefined; }
+      sc.remove();
+      ok ? resolve(data) : reject(new Error(data || '搜索失败'));
+    };
+    window[cb] = j => {
+      const rows = j && j.QuotationCodeTable && j.QuotationCodeTable.Data;
+      const hits = (rows || []).filter(r => r.QuoteID && /^[01]\.\d{6}$/.test(r.QuoteID))
+        .slice(0, 8).map(r => ({ code: r.Code, name: r.Name, qid: r.QuoteID }));
+      finish(true, hits);
+    };
+    sc.onerror = () => finish(false, '搜索接口不可达');
+    sc.src = 'https://searchadapter.eastmoney.com/api/suggest/get?cb=' + cb +
+      '&input=' + encodeURIComponent(q) + '&type=14&token=D43BF722C8E33BDC906FB84D85E326E8&count=8';
+    document.head.appendChild(sc);
+    setTimeout(() => finish(false, '搜索超时'), 8000);
+  });
+}
+/** 输入解析：「代码 [自定义名]」或 名称/拼音 → {n,code,src,secid}
+ *  883xxx → 同花顺；其余 → 东财 suggest 拿 QuoteID；suggest 无果按代码段猜市场（拉取失败自动换市场重试） */
+async function i9Resolve(input) {
+  const m = String(input).trim().match(/^(\S+?)(?:\s+(.+))?$/);
+  const key = m[1], cname = (m[2] || '').trim();
+  if (/^883\d{3}$/.test(key)) return { n: cname || key, code: key, src: 'ths', secid: null };
+  const hits = await i9Search(key);
+  if (hits.length) {
+    const h = (cname && hits.find(x => x.name === cname)) ||
+      (/^\d{6}$/.test(key) ? (hits.find(x => x.code === key) || hits[0]) : hits[0]);
+    return { n: h.name, code: h.code, src: 'em', secid: h.qid };
+  }
+  if (/^\d{6}$/.test(key)) {
+    const mkt = /^(60|68|90|11|5)/.test(key) ? '1.' : '0.';
+    return { n: cname || key, code: key, src: 'em', secid: mkt + key };
+  }
+  throw new Error('未找到匹配标的；同花顺883系指数请直接输入代码（可空格后带自定义名）');
+}
+
+function i9CardSvg(d, W, H) {
+  const pts = I9.pts[d.code];
+  if (!pts || pts.length < 2) {
+    return '<svg class="i9svg" viewBox="0 0 ' + W + ' ' + H + '"><text x="' + (W / 2) + '" y="' + (H / 2 + 4) + '" fill="#5d6577" font-size="10.5" text-anchor="middle">等待分时数据…</text></svg>';
+  }
+  const pre = I9.pre[d.code] || pts[0].p;
+  const last = pts[pts.length - 1].p;
+  /* --- 槽位坐标：241 槽（09:30-11:30 0..120 · 13:00-15:00 121..241），午休无缝压缩 --- */
+  const SLOT = 241;
+  const slotOf = t => {
+    const tot = +t.slice(0, 2) * 60 + +t.slice(2);
+    if (tot >= 570 && tot <= 690) return tot - 570;
+    if (tot >= 780 && tot <= 900) return 121 + (tot - 780);
+    return -1;
+  };
+  const px = pts.map(o => ({ s: slotOf(o.t), p: o.p })).filter(o => o.s >= 0);
+  /* --- Y 域：数据 min/max + 12% 余量；域过窄按昨收 0.4% 保底（与主指数卡 drawSpark 一致） --- */
+  let lo = Math.min(...px.map(o => o.p)), hi = Math.max(...px.map(o => o.p));
+  const minSpread = Math.max(Math.abs(pre) * 0.004, 0.3);
+  if (hi - lo < minSpread) { const c = (hi + lo) / 2; lo = c - minSpread / 2; hi = c + minSpread / 2; }
+  const padY = (hi - lo) * 0.12; lo -= padY; hi += padY;
+  /* --- 宽卡适应性排版：宽度越大，轴区边距与字号按档微增，数字格式不变 --- */
+  const wide = W >= 520;                             // 2 列宽卡阈值
+  const PL = wide ? 52 : 40, PR = wide ? 22 : 20, PT = 6, PB = 14;   // 右侧无价格标签，PR 收窄让图占满
+  const axFs = wide ? 10 : 9;                        // 左右轴数字字号
+  const tkFs = wide ? 9.5 : 8.5;                     // 时间刻度字号
+  const X = s => PL + (W - PL - PR) * (s / SLOT);
+  const Y = v => PT + (H - PT - PB) * (1 - (v - lo) / (hi - lo));
+  const fmtAxis = v => Math.abs(v) >= 1000 ? v.toFixed(0) : v.toFixed(2);
+  const fill = last >= pre ? '#ff4444' : '#00cc66';
+  const gid = 'i9g-' + d.code;
+  let out = '<defs><linearGradient id="' + gid + '" x1="0" y1="0" x2="0" y2="1">' +
+    '<stop offset="0%" stop-color="' + fill + '" stop-opacity=".28"/>' +
+    '<stop offset="100%" stop-color="' + fill + '" stop-opacity=".02"/></linearGradient></defs>';
+  /* --- 昨收基准灰虚线 + 左端标数值 --- */
+  const baseY = (pre >= lo && pre <= hi) ? Y(pre).toFixed(1) : null;
+  if (baseY) out += '<line x1="' + PL + '" y1="' + baseY + '" x2="' + (W - PR) + '" y2="' + baseY + '" stroke="#3a4152" stroke-width="1" stroke-dasharray="3,3"/>';
+  /* --- 主线 + 渐变面积（红涨绿跌随主线） --- */
+  let path = '';
+  px.forEach((o, k) => { path += (k ? 'L' : 'M') + X(o.s).toFixed(1) + ' ' + Y(o.p).toFixed(1); });
+  out += '<path d="' + path + ' L' + X(px[px.length - 1].s).toFixed(1) + ' ' + (H - PB) + ' L' + X(px[0].s).toFixed(1) + ' ' + (H - PB) + ' Z" fill="url(#' + gid + ')" opacity=".55"/>';
+  out += '<path d="' + path + '" fill="none" stroke="' + fill + '" stroke-width="1.5" stroke-linejoin="round"/>';
+  /* --- 左轴：上界 / 昨收（虚线端点） / 下界 --- */
+  out += '<text x="' + (PL - 3) + '" y="' + (PT + 8) + '" fill="#8b93a7" font-size="' + axFs + '" text-anchor="end">' + fmtAxis(hi) + '</text>';
+  out += '<text x="' + (PL - 3) + '" y="' + (H - PB + 4) + '" fill="#8b93a7" font-size="' + axFs + '" text-anchor="end">' + fmtAxis(lo) + '</text>';
+  if (baseY) out += '<text x="' + (PL - 3) + '" y="' + (+baseY + 3).toFixed(1) + '" fill="#5d6577" font-size="' + axFs + '" text-anchor="end">' + fmtAxis(pre) + '</text>';
+  /* --- 横轴：固定分时刻度 + 午休分隔虚线 --- */
+  [[0, '09:30'], [60, '10:30'], [120, '11:30/13:00'], [181, '14:00'], [241, '15:00']].forEach(([s, lb]) => {
+    const xx = X(s).toFixed(1);
+    out += '<text x="' + xx + '" y="' + (H - 3) + '" fill="#5d6577" font-size="' + tkFs + '" text-anchor="' + (s === 0 ? 'start' : s === SLOT ? 'end' : 'middle') + '">' + lb + '</text>';
+    out += '<line x1="' + xx + '" y1="' + PT + '" x2="' + xx + '" y2="' + (H - PB) + '" stroke="#222736" stroke-width="0.5"/>';
+  });
+  const noonX = X(120.5).toFixed(1);
+  out += '<line x1="' + noonX + '" y1="' + PT + '" x2="' + noonX + '" y2="' + (H - PB) + '" stroke="#2c3344" stroke-width="1" stroke-dasharray="2,3"/>';
+  return '<svg class="i9svg" viewBox="0 0 ' + W + ' ' + H + '">' + out + '</svg>';
+}
+/** 渲染九宫格（列表签名变化才重建 DOM，之后只更新头部数值与 SVG） */
+function i9Render() {
+  const grid = $('idx9Grid'); if (!grid) return;
+  const sig = IDX9_DEF.map(d => d.code).join(',');
+  if (grid.dataset.sig !== sig) {
+    grid.dataset.sig = sig;
+    grid.innerHTML = IDX9_DEF.map((d, i) => {
+      return '<div class="i9c">' +
+        '<span class="i9x" data-i9x="' + esc(d.code) + '" title="从列表删除">×</span>' +
+        '<div class="h"><span class="nm" title="' + esc(d.n) + '">' + esc(d.n) + '</span><span class="cd">' + esc(d.code) + '</span>' +
+        '<span class="px mono" id="i9px-' + i + '">--</span>' +
+        '<span class="cg mono" id="i9cg-' + i + '"></span>' +
+        '<span class="pc mono" id="i9p-' + i + '">--%</span>' +
+        '<span class="i9amt"><i class="ad" id="i9ad-' + i + '"></i><b class="at" id="i9at-' + i + '">今日：--</b><b class="ay"><span class="ayv" id="i9ay-' + i + '">昨日：--</span></b></span>' +
+        '</div>' +
+        '<div id="i9w-' + i + '"></div></div>';
+    }).join('');
+  }
+  IDX9_DEF.forEach((d, i) => {
+    const pts = I9.pts[d.code];
+    if (!pts || pts.length < 2) return;
+    const pre = I9.pre[d.code] || pts[0].p;
+    const last = pts[pts.length - 1].p;
+    const chg = last - pre, pct = chg / pre * 100;
+    const up = chg >= 0, col = up ? 'var(--up)' : 'var(--dn)';
+    const xe = $('i9px-' + i), ce = $('i9cg-' + i), pe = $('i9p-' + i);
+    xe.textContent = last.toFixed(2);
+    xe.style.color = col;
+    ce.textContent = (up ? '+' : '') + chg.toFixed(2);
+    ce.style.color = col;
+    pe.textContent = (up ? '+' : '') + pct.toFixed(2) + '%';
+    pe.style.color = col;
+    const wrap = $('i9w-' + i); if (!wrap) return;
+    const W = Math.max(150, Math.round(wrap.clientWidth) || 210);
+    wrap.innerHTML = i9CardSvg(d, W, I9.svgH || 140);
+  });
+  i9UpdateAmts();
+}
+/* 九宫格自调度刷新：A股交易日 9:15-15:00 → 10s；其余 → 6h。
+   首次加载由 initIdx9 的 i9Refresh() 触发一次；手动刷新整页会重置本调度。
+   规则：A股交易日 9:15-15:00 → 60s；其余时段 → 6h（仅页面久挂自动探活，不误拉静态值）。 */
+function i9Schedule() {
+  clearTimeout(i9Schedule._t);
+  const fast = isTradeDay() && inTradeWindow();
+  i9Schedule._t = setTimeout(async () => {
+    try { await i9Refresh(); } catch (e) { }
+    i9Schedule();
+  }, fast ? 60000 : 21600000);   // 60s / 6h
+}
+function initIdx9() {
+  const grid = $('idx9Grid');
+  /* --- 格局切换 3×3 / 4×4（持久化） --- */
+  const colsBtn = $('i9ColsBtn');
+  const applyCols = () => {
+    grid.classList.toggle('c4', i9Cols === 4);
+    colsBtn.textContent = i9Cols + '×' + i9Cols;
+    colsBtn.title = '当前 ' + i9Cols + '×' + i9Cols + ' 格局，点击切换（自动保存）';
+  };
+  applyCols();
+  colsBtn.onclick = () => {
+    i9Cols = i9Cols === 3 ? 4 : 3;
+    try { localStorage.setItem(I9COLKEY, String(i9Cols)); } catch (e) { }
+    applyCols();
+    i9Render();
+  };
+  /* --- 添加指数/股票 --- */
+  const box = $('i9AddBox'), q = $('i9Q'), qBtn = $('i9QBtn'), tg = $('i9AddTg'), tip = $('i9AddTip');
+  const TIP_DEF = tip.textContent;
+  tg.onclick = () => {
+    box.classList.toggle('show');
+    tg.textContent = box.classList.contains('show') ? '－ 收起' : '＋ 添加';
+    if (box.classList.contains('show')) q.focus();
+  };
+  const doAdd = async () => {
+    const v = q.value.trim();
+    if (!v || qBtn.disabled) return;
+    qBtn.disabled = true; qBtn.textContent = '解析中…';
+    try {
+      const d = await i9Resolve(v);
+      const exist = IDX9_DEF.find(x => x.code === d.code);
+      if (exist) {
+        tip.textContent = '「' + exist.n + '」已在列表中';
+      } else {
+        IDX9_DEF.push(d);
+        i9SaveList();
+        i9Render();
+        tip.textContent = '已添加「' + d.n + '」，分时加载中…';
+        try { await i9PullOne(d); i9Render(); tip.textContent = TIP_DEF; }
+        catch (e2) { tip.textContent = '已添加，本轮分时拉取失败（下轮自动重试）：' + e2.message; }
+        i9AmtY(d).then(y => { I9.amtY[d.code] = y; i9UpdateAmts(); }).catch(() => {});
+        q.value = '';
+      }
+    } catch (e) {
+      tip.textContent = '添加失败：' + e.message;
+    }
+    qBtn.disabled = false; qBtn.textContent = '添加';
+  };
+  qBtn.onclick = doAdd;
+  q.addEventListener('keydown', ev => { if (ev.key === 'Enter') doAdd(); });
+  /* --- 恢复默认九格（格局设置保留） --- */
+  $('i9Reset').onclick = () => {
+    if (!confirm('恢复默认九个指数？\n将清空当前自定义列表（格局设置保留）。')) return;
+    try { localStorage.removeItem(I9KEY); } catch (e) { }
+    IDX9_DEF = IDX9_DEFAULT.slice();
+    i9SaveList();
+    i9Render();
+    i9Refresh();
+  };
+  /* --- 卡片右上 × 删除（事件委托） --- */
+  grid.addEventListener('click', e => {
+    const x = e.target.closest('[data-i9x]');
+    if (!x) return;
+    const code = x.getAttribute('data-i9x');
+    const i = IDX9_DEF.findIndex(d => d.code === code);
+    if (i < 0) return;
+    IDX9_DEF.splice(i, 1);
+    i9SaveList();
+    i9Render();
+  });
+  i9Refresh();
+  i9Schedule();         // 自调度：交易时段60s，其余6h（保留本看板更优的调度）
+  /* 窗口缩放自适应重绘 */
+  window.addEventListener('resize', () => {
+    clearTimeout(window._i9Rz);
+    window._i9Rz = setTimeout(() => { i9Render(); }, 200);
+  });
+}
+initIdx9();
+
+/* =========================================================================
+   13. 主题切换（夜间/白天） + 全局刷新
+   · 默认白天（首次打开为白天）；偏好存 localStorage（wbv2.theme）并在打开/刷新时恢复，不再强制改回；白天模式 = body.light 覆盖 CSS 变量（含 SVG 深色硬编码的属性选择器适配）
+   · 偏好存 localStorage（wbv2.theme）；按钮文字显示可切换到的目标模式
+   · 「刷新」= location.reload() 全局刷新并重新拉取全部数据
+   ========================================================================= */
+(function () {
+  const TKEY = 'wbv2.theme';
+  function applyTheme(t) {
+    const light = t === 'light';
+    /* html 和 body 都要挂 class：body 承载内容样式，html 承载 max-width 之外的两侧背景 */
+    document.documentElement.classList.toggle('light', light);
+    document.body.classList.toggle('light', light);
+    const b = $('btnTheme');
+    if (b) b.textContent = light ? '夜间模式' : '白天模式';
+  }
+  const tSaved = (function () { try { return localStorage.getItem(TKEY); } catch (e) { return null; } })();
+  applyTheme(tSaved === 'dark' ? 'dark' : 'light');   /* 默认白天；有存储则恢复上次主题（刷新/重开不再被强制改回白天） */
+  const bt = $('btnTheme');
+  if (bt) bt.onclick = () => {
+    const next = document.body.classList.contains('light') ? 'dark' : 'light';
+    applyTheme(next);
+    try { localStorage.setItem(TKEY, next); } catch (e) { }
+  };
+  const br = $('btnRefresh');
+  if (br) br.onclick = () => location.reload();
+  /* 「拍一拍我有惊喜」：全屏 emoji 烟花（纯 CSS 动画，随机位置连放数轮） */
+  function fwBurst(x, y) {
+    const EMO = ['✨','🎆','🎇','💥','🎉','⭐','🌟','💫'];
+    const n = 14 + (Math.random() * 6 | 0);
+    for (let i = 0; i < n; i++) {
+      const sp = document.createElement('span');
+      sp.className = 'fw-emoji';
+      sp.textContent = EMO[Math.random() * EMO.length | 0];
+      const ang = Math.random() * Math.PI * 2;
+      const dist = 70 + Math.random() * 170;
+      sp.style.left = x + 'px';
+      sp.style.top = y + 'px';
+      sp.style.fontSize = (15 + Math.random() * 16) + 'px';
+      sp.style.setProperty('--fw-dx', (Math.cos(ang) * dist).toFixed(1) + 'px');
+      sp.style.setProperty('--fw-dy', (Math.sin(ang) * dist).toFixed(1) + 'px');
+      sp.style.setProperty('--fw-rot', ((Math.random() * 260 - 130) | 0) + 'deg');
+      sp.style.setProperty('--fw-dur', (0.9 + Math.random() * 0.8).toFixed(2) + 's');
+      sp.addEventListener('animationend', () => sp.remove());
+      document.body.appendChild(sp);
+    }
+  }
+  function fwMsg() {
+    const m = document.createElement('div');
+    m.className = 'fw-msg';
+    m.textContent = '好运来！股票涨停！';
+    m.addEventListener('animationend', () => m.remove());
+    document.body.appendChild(m);
+  }
+  function fwShow() {
+    const w = window.innerWidth, h = window.innerHeight;
+    [0, 280, 560, 880].forEach(ms => setTimeout(() => {
+      fwBurst(w * (0.2 + Math.random() * 0.6), h * (0.15 + Math.random() * 0.45));
+    }, ms));
+    /* 最后一波（880ms 触发 + 粒子最长 ~1.7s）放完后弹出红字 */
+    setTimeout(fwMsg, 880 + 900);
+  }
+  const bp = $('btnPai');
+  if (bp) bp.onclick = fwShow;
+})();
+
+</script>
+
+</section><!-- /#viewBoard -->
+
+<!-- ============ 视图 B：六宫格外链工具 ============ -->
+<section id="viewTool">
+
+
+<div class="t-top">
+  <h1>【市场派交易股票看板】</h1>
+  <a class="t-gzh" href="https://mp.weixin.qq.com/s/byNzqWIb7O5jlVDOM2IJDQ" target="_blank" rel="noopener" title="打开微信公众号：市场派交易">公众号：市场派交易</a>
+  <a class="t-jump" id="btnGoBoard" href="#board">点击查看全局数据</a>
+  <span class="t-friend">友情出演：
+    <a href="https://www.eastmoney.com/" target="_blank" rel="noopener">东方财富</a><i class="t-sep"></i>
+    <a href="https://www.10jqka.com.cn/" target="_blank" rel="noopener">同花顺</a><i class="t-sep"></i>
+    <a href="https://stockapp.finance.qq.com/" target="_blank" rel="noopener">腾讯证券</a>
+  </span>
+  <div class="t-ops">
+    <span class="t-cd">下次刷新<b id="toolCd">10:00</b></span>
+    <button class="t-btn" id="btnRefreshTool" title="重新加载全部 6 个页面">刷新全部</button>
+  </div>
+</div>
+
+<main class="t-grid" id="toolGrid"></main>
+
+
+</section><!-- /#viewTool -->
+
+<script>
+
+/* ============ 视图 B：六宫格外链工具（东方财富 / 同花顺 6 个嵌入页） ============
+   隔离说明：整段包在 IIFE 内，不向全局泄漏任何变量；类名/id 全部带 t- 前缀，
+   与上面的股票看板互不干扰。
+   切换策略：首次切到本视图才创建 iframe（懒加载），之后保留；
+            离开本视图时暂停本视图的轮询，切回来立即刷新一次。
+   ============================================================================ */
+(function () {
+  var SITES = [
+    { n:'东方财富热榜',   col:18, c:'#2f6fc4', u:'https://vipmoney.eastmoney.com/collect/stockranking/pages/ranking9_3/list.html' },
+    { n:'同花顺热榜',     col:15, c:'#1a9c5b', u:'https://eq.10jqka.com.cn/frontend/thsTopRank/index.html#/' },
+    { n:'成交额对比',     col:17, c:'#c99700', u:'https://emrnweb.eastmoney.com/nxfxb/home' },
+    { n:'明天炒什么',     col:17, c:'#7d5bbe', u:'https://vipmoney.eastmoney.com/collect/watchstock/focus.html' },
+    { n:'异动监管名单',   col:16, c:'#d0342c', u:'https://vipmoney.eastmoney.com/collect/min_data/point_stock_monitor/index.html' },
+    { n:'异动监管预测',   col:17, c:'#0e8f93', u:'https://vipmoney.eastmoney.com/collect/watchstock/unusual.html' }
+  ];
+  var REFRESH_MS = 600000;                       // 10 分钟
+  var grid = document.getElementById('toolGrid');
+  var built = false, nextAt = 0;
+
+  function active() { return window.__VW && window.__VW.cur === 'tool'; }
+
+  /* 列宽比例沿用原 table 的 18/15/17/17/16/17 */
+  grid.style.gridTemplateColumns = SITES.map(function (s) { return s.col + 'fr'; }).join(' ');
+
+  function build() {
+    if (built) return;
+    built = true;
+    SITES.forEach(function (s) {
+      var card = document.createElement('div');
+      card.className = 't-card';
+      card.style.setProperty('--tc', s.c);
+      card.innerHTML =
+        '<div class="t-hd">' +
+          '<i class="t-dot"></i>' +
+          '<span class="t-nm">' + s.n + '</span>' +
+          '<span class="t-op">' +
+            '<button data-a="open">新窗</button>' +
+            '<button data-a="reload">刷新</button>' +
+            '<button data-a="max">全屏</button>' +
+          '</span>' +
+        '</div>' +
+        '<iframe src="' + s.u + '" loading="lazy" referrerpolicy="no-referrer"></iframe>';
+      grid.appendChild(card);
+
+      card.querySelector('.t-hd').addEventListener('click', function (e) {
+        var btn = e.target.closest('button');
+        if (!btn) return;
+        var act = btn.getAttribute('data-a');
+        if (act === 'open') window.open(s.u, '_blank');
+        else if (act === 'reload') card.querySelector('iframe').src = s.u;
+        else if (act === 'max') {
+          var on = card.classList.toggle('t-max');
+          btn.textContent = on ? '还原' : '全屏';
+        }
+      });
+    });
+  }
+
+  function refreshAll() {
+    if (!active()) return;                       // 不在本视图就不刷新
+    var fs = grid.getElementsByTagName('iframe');
+    for (var i = 0; i < fs.length; i++) fs[i].src = fs[i].src;
+    nextAt = Date.now() + REFRESH_MS;
+  }
+
+  window.addEventListener('toolviewshow', function () { build(); refreshAll(); });
+  setInterval(refreshAll, REFRESH_MS);
+  setInterval(function () {
+    if (!active()) return;
+    var left = Math.max(0, nextAt - Date.now());
+    var m = Math.floor(left / 60000), sec = Math.floor(left % 60000 / 1000);
+    document.getElementById('toolCd').textContent = m + ':' + (sec < 10 ? '0' : '') + sec;
+  }, 1000);
+  document.getElementById('btnRefreshTool').onclick = refreshAll;
+})();
+
+</script>
+
+<script>
+/* ============ 视图切换 + 后台轮询调度 ============
+   · 单文件双视图：#viewBoard（股票看板） / #viewTool（六宫格工具）
+   · 记住上次所在的视图（localStorage），也支持 #tool 直达
+   · 隐藏的视图暂停数据拉取：
+       - 工具页：refreshAll 内部判断 active()
+       - 看板：统一拦 fetchText（看板所有请求都走这一个出口）
+   ================================================= */
+(function () {
+  var VKEY = 'wbv3.view';
+  var gateInstalled = false;
+
+  function show(v) {
+    var isTool = v === 'tool';
+    document.getElementById('viewBoard').style.display = isTool ? 'none' : '';
+    document.getElementById('viewTool').style.display = isTool ? '' : 'none';
+    window.__VW = { cur: isTool ? 'tool' : 'board' };
+    document.documentElement.setAttribute('data-view', isTool ? 'tool' : 'board');
+    try { localStorage.setItem(VKEY, isTool ? 'tool' : 'board'); } catch (e) { }
+
+    if (isTool) {
+      window.dispatchEvent(new Event('toolviewshow'));   // 懒加载 + 立即刷新
+    } else {
+      wakeBoard();                                       // 切回看板补拉一次
+    }
+  }
+
+  /* 切回看板：立刻补拉主数据，把被拦住的那几轮追回来 */
+  function wakeBoard() {
+    try { if (typeof i9Refresh === 'function') i9Refresh(); } catch (e) { }
+    try {
+      if (typeof pullSnap === 'function') {
+        pullSnap().then(function () {
+          try { if (typeof renderCards === 'function') renderCards(); } catch (e) { }
+          try { if (typeof renderAmt === 'function') renderAmt(); } catch (e) { }
+        });
+      }
+    } catch (e) { }
+    try { if (typeof pullLb === 'function') pullLb(); } catch (e) { }
+    try { if (typeof pullThs === 'function') pullThs(); } catch (e) { }
+  }
+
+  /* 拦截看板的唯一出口 fetchText：视图隐藏时不发请求 */
+  function installGate() {
+    if (gateInstalled || typeof window.fetchText !== 'function') return;
+    gateInstalled = true;
+    var orig = window.fetchText;
+    window.fetchText = function () {
+      if (window.__VW && window.__VW.cur !== 'board') throw new Error('看板视图已隐藏，暂停后台拉取');
+      return orig.apply(null, arguments);
+    };
+  }
+
+  window.goView = show;
+  installGate();
+
+  var hash = (location.hash || '').replace('#', '');
+  show(hash === 'tool' ? 'tool' : 'board');   /* 十二改：默认打开看板视图（不再恢复上次视图） */
+
+  document.getElementById('btnGoTool').onclick = function () { show('tool'); };
+  document.getElementById('btnGoBoard').onclick = function (e) { e.preventDefault(); show('board'); };
+})();
+</script>
+</body>
+</html>
