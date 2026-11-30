@@ -131,8 +131,10 @@ html,body{background:var(--bg);color:var(--txt);
 .hourTable td{color:var(--txt)}
 .hourTable td:first-child{color:var(--dim);background:var(--card2)}
 .volchart{width:100%;height:230px;display:block;margin-top:6px}
-.diffchart{width:100%;height:150px;display:block;margin-top:2px}
-.diff-title{font-size:11.5px;color:var(--dim);margin-top:12px;display:flex;gap:10px;align-items:center}
+.diffchart{width:100%;height:260px;display:block;margin-top:2px}
+.diff-title{font-size:11.5px;color:var(--dim);margin-top:12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.ov-legend{display:flex;gap:13px;flex-wrap:wrap;font-size:11px;color:var(--dim);margin-top:2px}
+.ov-legend i{display:inline-block;width:13px;height:2.5px;vertical-align:middle;margin-right:4px;border-radius:2px}
 .diff-title b{color:var(--txt);font-weight:500}
 .legend{display:flex;gap:16px;font-size:11.5px;color:var(--dim);margin-top:4px;flex-wrap:wrap}
 .legend i{display:inline-block;width:14px;height:2.5px;vertical-align:middle;margin-right:5px;border-radius:2px}
@@ -187,6 +189,17 @@ html,body{background:var(--bg);color:var(--txt);
   z-index:20;opacity:0;transition:opacity .1s;transform:translate(-50%,-100%)}
 .tt.show{opacity:1}
 .tt b{color:var(--acc)}
+/* 主图悬停浮层（东财风格）：成交额图 + 量能柱图，fixed 跟随鼠标 */
+.charttt{position:fixed;pointer-events:none;z-index:60;background:rgba(10,12,18,.97);border:1px solid var(--line);
+  border-radius:6px;padding:7px 10px;font-size:11.5px;color:var(--txt);white-space:nowrap;line-height:1.75;
+  opacity:0;transition:opacity .08s;box-shadow:0 4px 18px rgba(0,0,0,.4)}
+.charttt.show{opacity:1}
+.charttt .tm{color:var(--dim);margin-bottom:2px;font-weight:600}
+.charttt .sec{color:var(--dim2);font-size:10px;margin:5px 0 2px;padding-top:4px;border-top:1px solid var(--line)}
+.charttt .row{display:flex;align-items:center;gap:7px}
+.charttt .row i{width:10px;height:2.5px;border-radius:2px;display:inline-block;flex:none}
+.charttt .row .k{color:var(--dim)}
+.charttt .row .v{margin-left:auto;font-weight:600}
 
 /* ---------- 800005/883421 数字卡 ---------- */
 .tcardrow{display:grid;grid-template-columns:1fr 1fr;gap:12px}
@@ -272,6 +285,7 @@ body.light svg [stroke="#4488ff"]{stroke:#2f6fc4}
 body.light svg [fill="#4488ff"]{fill:#2f6fc4}
 body.light svg [stroke="#f5a623"]{stroke:#c07f00}
 body.light .tt{background:rgba(255,255,255,.97);border-color:#c9d1dc}
+body.light .charttt{background:rgba(255,255,255,.98);border-color:#c9d1dc;box-shadow:0 4px 18px rgba(0,0,0,.12)}
 body.light .srctag{color:#8a93a5;border-color:#c9d1dc}
 body.light .schip.pre{color:#c07f00;border-color:rgba(192,127,0,.45);background:rgba(192,127,0,.1)}
 body.light .schip.reg{color:#d0342c;border-color:rgba(208,52,44,.45);background:rgba(208,52,44,.1)}
@@ -473,6 +487,10 @@ html[data-view="tool"] #viewBoard{display:none}
       <div class="icard" id="card-idx6"></div>
     </div>
 
+    <div class="grid g-idx2" style="margin-bottom:0">
+      <div class="icard" id="card-idx7" style="grid-column:1/-1"></div>
+    </div>
+
     <div class="card" style="margin-bottom:0;flex:1;display:flex;flex-direction:column">
       <div class="ctitle">涨跌幅分布 <span class="tag">数据来源：腾讯</span>
         <span class="tag" id="histSum">腾讯自扫中…（每5分钟）</span></div>
@@ -516,9 +534,17 @@ html[data-view="tool"] #viewBoard{display:none}
     <span><i style="background:#f5a623"></i>前一日两市成交</span>
     <span><i style="background:#ff4444;height:0;border-top:2px dashed #ff4444"></i>预测两市成交</span>
   </div>
-  <div class="diff-title">逐分钟较昨日增减 <span class="tag">今日累计 − 昨日同时刻</span>
+  <div class="diff-title">量能柱 · 逐分钟较昨日增减 <span class="tag">今日累计 − 昨日同时刻（左轴 亿）</span>
     <b id="diffNow" class="mono"></b></div>
-  <svg class="diffchart" id="diffSvg" viewBox="0 0 680 150" preserveAspectRatio="none"></svg>
+  <svg class="diffchart" id="diffSvg" viewBox="0 0 680 260" preserveAspectRatio="none"></svg>
+  <div class="charttt" id="chartTt"></div>
+  <div class="ov-legend">
+    <span><i style="background:#ff4444"></i>较昨日放量</span>
+    <span><i style="background:#00cc66"></i>较昨日缩量</span>
+    <span><i style="background:#00e5e5"></i>平均股价 880005（右轴 %）</span>
+    <span><i style="background:#ff3df0"></i>全A等权 883421（右轴 %）</span>
+    <span><i style="background:#ffd54a"></i>上证指数（右轴 %）</span>
+  </div>
   <table class="hourTable" id="hourTable">
     <tr><th>每小时统计</th><th>截止10:30</th><th>截止11:30</th><th>截止14:00</th><th>截止15:00</th></tr>
     <tr><td>今日</td><td class="mono" id="hToday1">--</td><td class="mono" id="hToday2">--</td><td class="mono" id="hToday3">--</td><td class="mono" id="hToday4">--</td></tr>
@@ -574,7 +600,7 @@ html[data-view="tool"] #viewBoard{display:none}
 
 <div class="foot">
   <div><b>数据源：</b>涨跌家数/涨停跌停家数来自<b>同花顺主源</b>（dq.10jqka.com.cn，含北交所口径，60s 自动刷新）；
-    指数/分时/成交额/市场状态来自腾讯（qt.gtimg.cn / ifzq.gtimg.cn，延迟约 3–6 秒）；
+    指数/分时/成交额/市场状态来自腾讯（qt.gtimg.cn / ifzq.gtimg.cn，延迟约 3–6 秒）；分时用 ifzq.gtimg.cn（web.ifzq.gtimg.cn 的 minute 接口已失效 501，2026-11-30 实测）；
     平均股价来自<b>东方财富 800005 官方指数</b>（push2delay.eastmoney.com，secid 47.800005，30s 自动刷新）；
     <b>连板高度</b>来自<b>同花顺涨停池</b>（data.10jqka.com.cn/dataapi/limit_up/limit_up_pool，取全池 high_days_value 高位算最大连板数，与涨停强度同频刷新）。
     涨跌幅分布与全A等权由腾讯源逐只扫描全市场沪深A（剔除北交所）生成，每5分钟自动刷新，无需手动操作。</div>
@@ -620,7 +646,8 @@ const CARD_DEF = [
   { key: 'sh000001', name: '上证指数', kind: 'idx' },
   { key: 'sz399006', name: '创业板指', kind: 'idx' },
   { key: 'bj899050', name: '北证50',  kind: 'idx', tag: '899050' },
-  { key: 'sh000688', name: '科创50',   kind: 'idx' }
+  { key: 'sh000688', name: '科创50',   kind: 'idx' },
+  { key: 'KOSPI', name: '韩国KOSPI', kind: 'kospi', tag: '100.KS11' }
 ];
 
 /* ---------- 状态 ---------- */
@@ -632,6 +659,7 @@ const S = {
   lb: null,          // 连板高度 {h:最高真连板数(仅X天Y板且X==Y), date, time}（同花顺涨停池）
   thsA: null,        // 同花顺全A指数 883421 实时快照 {time,price,pct,prev,up,dn,total,amt,trend:[{t,p,avg}],prevTrend,prevAvg,trendDate}
   emAvg: null,       // 东财 A股平均股价 800005 官方 {time,preClose,points:[{t:'0930',p,avg}]}
+  kospi: null,       // 韩国KOSPI（东财 100.KS11）{price,prev,pct,pts:[{t:'HHMM',p}],date}
   scan: null,        // 腾讯校准扫描 {time, up,dn,fl,zt,dt,list:[],eq,dist:[],total}
   eqCurve: [],       // [{t, v}]
   mkt: '',           // 市场状态文本
@@ -761,7 +789,7 @@ function parseMinuteBars(arr) {
 }
 async function pullMinute(code) {
   try {
-    const { txt, ms } = await fetchText(`https://web.ifzq.gtimg.cn/appstock/app/minute/query?code=${code}`);
+    const { txt, ms } = await fetchText(`https://ifzq.gtimg.cn/appstock/app/minute/query?code=${code}`);
     const j = JSON.parse(txt);
     const node = j && j.data && j.data[code];
     if (!node) throw new Error('无数据');
@@ -794,6 +822,34 @@ async function pullEmAvg() {
     return true;
   } catch (e) {
     markHealth('em', false, '东财均价失败：' + e.message);
+    return false;
+  }
+}
+/* ---------- 韩国KOSPI（东财 secid=100.KS11）----------
+   东财 trends2 同样接口，391 点（北京时间 08:00–14:30 = 韩国 09:00–15:30）。
+   CORS 允许 *，file:// 可直连。 */
+const KOSPI_SECID = '100.KS11';
+async function pullKospi() {
+  try {
+    const { txt, ms } = await fetchText(`https://push2delay.eastmoney.com/api/qt/stock/trends2/get?secid=${KOSPI_SECID}&fields1=f1,f2,f3,f4,f5,f6,f7,f8,f9,f10,f11,f12,f13,f17&fields2=f51,f52,f53,f54,f55,f56,f57,f58&iscr=0&ndays=1`);
+    const j = JSON.parse(txt);
+    const data = j && j.data;
+    if (!data || !Array.isArray(data.trends) || !data.trends.length) throw new Error('无数据');
+    const pts = data.trends.map(row => {
+      const f = String(row).split(',');
+      const dt = f[0];
+      const t = dt.length >= 16 ? dt.slice(11, 13) + dt.slice(14, 16) : '';
+      return { t: t, p: +f[2], avg: +f[7] };   // f58=均价（东财黄线）
+    }).filter(o => o.t && o.p > 0);
+    if (!pts.length) throw new Error('分时点全无效');
+    const prev = +data.preClose || 0;
+    const price = pts[pts.length - 1].p;
+    S.kospi = { price: price, prev: prev, pct: prev ? (price / prev - 1) * 100 : null,
+      pts: pts, date: data.trends[data.trends.length - 1].slice(0, 10) };
+    if (typeof renderCards === 'function') renderCards();
+    markHealth('em', true, `KOSPI ${pts.length}点 · ${ms}ms`);
+    return true;
+  } catch (e) {
     return false;
   }
 }
@@ -1127,7 +1183,7 @@ async function pullHist(code, force) {
     } catch (e) { /* ignore */ }
   }
   try {
-    const { txt, ms } = await fetchText(`https://web.ifzq.gtimg.cn/appstock/app/day/query?code=${code}`);
+    const { txt, ms } = await fetchText(`https://ifzq.gtimg.cn/appstock/app/day/query?code=${code}`);
     const j = JSON.parse(txt);
     const node = j && j.data && j.data[code];
     if (!node) throw new Error('无数据');
@@ -1342,7 +1398,7 @@ async function pullThs() {
         }
       }
     } catch (e4) { /* 分时序列失败不影响主源 */ }
-    /* 昨日均价（平均股价口径）：日线 last.js 最后一条 成交额/成交量，作黄线基准 */
+    /* 昨日均价（平均股价口径）：日线 last.js 最后一条 成交额/成交量，作青线基准 */
     try {
       const m5 = r5.txt.match(/\((\{.*\})\)/);
       if (m5) {
@@ -1606,6 +1662,7 @@ function renderHourTable(pday, pfull) {
 
 function renderVol() {
   const svg = $('volSvg'); if (!svg) return;
+  S.volGeo = null;   // 无数据时禁用悬停
   const W = 680, H = 230, PL = 56, PR = 14, PT = 14, PB = 26;
   const cur = buildAmtCurve();
   const pday = prevTradingDay();
@@ -1667,23 +1724,38 @@ function renderVol() {
     out += `<text x="${X(idx).toFixed(1)}" y="${H - 7}" fill="#5d6577" font-size="9.5" text-anchor="middle">${lbl.slice(0, 2)}:${lbl.slice(2)}</text>`;
   });
   svg.innerHTML = out;
+  /* 悬停取点所需几何与数据（供 bindChartHover 使用） */
+  S.volGeo = { W: W, PL: PL, PR: PR, n: n, cur: cur, prevCurve: prevCurve, X: X, Y: Y };
 }
 
 /* --- 逐分钟较昨日增减柱状图：今日累计 − 昨日同时刻（红放量 / 绿缩量） --- */
 /* --- 逐分钟较昨日增减柱状图：今日累计 − 昨日同时刻（红放量 / 绿缩量）
        坐标轴与上方成交额曲线图完全对齐（同 PL/PR/x刻度），量程取自身数据自适应 --- */
 function amtChartGeom() { return { W: 680, PL: 56, PR: 14 }; }
+/** 分时 [{t:'HHMM'/'HH:MM', p:点位}] + 昨收 → 涨跌幅% 序列 [{s:槽位, v:pct}]，供量能柱图叠加线 */
+function ovPctSeries(points, pre) {
+  if (!pre || !points || !points.length) return [];
+  const out = [];
+  for (const o of points) {
+    let s = barIndexOfLabel(String(o.t).replace(':', ''));
+    if (s < 0) continue;
+    if (s > 240) s = 240;                 // 15:00 槽位 241 收敛到右边界 240
+    out.push({ s: s, v: (o.p / pre - 1) * 100 });
+  }
+  return out;
+}
 function renderDiff() {
   const svg = $('diffSvg'); if (!svg) return;
+  S.diffGeo = null;   // 无数据时禁用悬停
   const G = amtChartGeom();
   const W = G.W, PL = G.PL, PR = G.PR;      // 与 renderVol 完全一致
-  const H = 150, PT = 8, PB = 18;
+  const H = 260, PT = 10, PB = 18;          // 量能柱高度扩展：150 → 260
   const cur = buildAmtCurve();
   const pday = prevTradingDay();
   const y = S.hist['sz399106'];
   const py = (pday && y) ? y.find(d => d.date === pday.date) : null;
   if (!cur || !cur.length || !pday || !py) {
-    svg.innerHTML = `<text x="340" y="78" fill="#5d6577" font-size="12" text-anchor="middle">等待数据…</text>`;
+    svg.innerHTML = `<text x="340" y="130" fill="#5d6577" font-size="12" text-anchor="middle">等待数据…</text>`;
     return;
   }
   const diffs = [];
@@ -1694,29 +1766,66 @@ function renderDiff() {
   }
   if (!diffs.length) { svg.innerHTML = ''; return; }
   const maxAbs = Math.max(1, ...diffs.map(Math.abs)) * 1.12;
-  const zeroY = PT + (H - PT - PB) / 2;               // 0 轴居中
   const n = diffs.length;
-  /* x 映射与 renderVol 相同：按全天 241 根归一化，与上方曲线的 x 轴严格对齐 */
   const nFull = pday.bars.length;
   const bw = (W - PL - PR) / (nFull - 1), cw = Math.max(1, bw * 0.72);
-  const X = i => PL + (W - PL - PR) * (i / (nFull - 1));
+  const X = s => PL + (W - PL - PR) * (s / (nFull - 1));   // s=槽位 0..240
+  const zeroY = PT + (H - PT - PB) / 2;               // 柱 0 轴 = 涨跌幅 0% 轴（共用中线）
+  const half = (H - PT - PB) / 2;
+
+  /* 三条叠加线（统一为「相对昨收涨跌幅%」，共用右轴，与柱共用中线）：
+     平均股价(东财 800005 / 同花顺880005口径) · 全A等权(883421) · 上证指数 */
+  const e = emAvgLast();                       // {p, pre, pts:[{t,p,avg}]}
+  const thsA = S.thsA;                         // {trend:[{t,p,avg}], prevTrend, ...}
+  const mi = S.minute['sh000001'];             // {bars:[{t,p,v,a}], prec}
+  const lines = [
+    { name: '平均股价', color: '#00e5e5', data: e ? ovPctSeries(e.pts, e.pre) : [] },       // 平均股价：青色
+    { name: '全A等权', color: '#ff3df0', data: (thsA && thsA.trend && thsA.prevTrend) ? ovPctSeries(thsA.trend, thsA.prevTrend) : [] },  // 全A等权：洋红（与红柱拉开色相）
+    { name: '上证指数', color: '#ffd54a', data: (mi && mi.bars.length && mi.prec) ? ovPctSeries(mi.bars, mi.prec) : [] }                  // 上证指数：黄色
+  ];
+  let maxPct = 1;
+  lines.forEach(L => L.data.forEach(o => { maxPct = Math.max(maxPct, Math.abs(o.v)); }));
+  maxPct = Math.ceil(maxPct * 1.12);            // 向上取整留余量
+  const Yp = v => zeroY - (v / maxPct) * half;  // 右轴：涨跌幅%
+  const Yb = v => zeroY - (v / maxAbs) * half;  // 左轴：较昨日增减额
+
   let out = '';
+  /* 横向网格：5 档，左标亿、右标百分比 */
+  for (let g = -2; g <= 2; g++) {
+    const yy = zeroY - g * half / 2;
+    out += `<line x1="${PL}" y1="${yy.toFixed(1)}" x2="${W - PR}" y2="${yy.toFixed(1)}" stroke="#222736" stroke-width="1"/>`;
+    out += `<text x="${PL - 6}" y="${(yy + 3).toFixed(1)}" fill="#5d6577" font-size="9" text-anchor="end">${g > 0 ? '+' : ''}${(g * maxAbs / 2).toFixed(0)}亿</text>`;
+    out += `<text x="${W - PR + 3}" y="${(yy + 3).toFixed(1)}" fill="#5d6577" font-size="9" text-anchor="start">${g > 0 ? '+' : ''}${(g * maxPct / 2).toFixed(1)}%</text>`;
+  }
   // 0 轴
   out += `<line x1="${PL}" y1="${zeroY}" x2="${W - PR}" y2="${zeroY}" stroke="#3a4152" stroke-width="1"/>`;
-  // 柱
+  // 午休分隔虚线
+  const noonX = X(120.5);
+  out += `<line x1="${noonX.toFixed(1)}" y1="${PT}" x2="${noonX.toFixed(1)}" y2="${H - PB}" stroke="#2c3344" stroke-width="1" stroke-dasharray="2,3"/>`;
+  // 柱（先画，线叠在其上）
   for (let i = 0; i < n; i++) {
     const v = diffs[i];
     const x = X(i) - cw / 2;
-    const hPx = Math.abs(v) / maxAbs * (H - PT - PB) / 2;
+    const hPx = Math.abs(v) / maxAbs * half;
     const col = v > 0 ? '#ff4444' : '#00cc66';
     const yy = v > 0 ? zeroY - hPx : zeroY;
     out += `<rect x="${x.toFixed(1)}" y="${yy.toFixed(1)}" width="${cw.toFixed(1)}" height="${Math.max(0.5, hPx).toFixed(1)}"
-      fill="${col}" opacity=".85"><title>${fmtBarTime(cur[i].t)} 较昨日 ${sign(v)}${v.toFixed(0)}亿</title></rect>`;
+      fill="${col}" opacity=".78"><title>${fmtBarTime(cur[i].t)} 较昨日 ${sign(v)}${v.toFixed(0)}亿</title></rect>`;
   }
-  // 末端数值标注
+  // 三条涨跌幅线 + 末端圆点/数值
+  lines.forEach(L => {
+    if (L.data.length < 2) return;
+    const d = L.data.map((o, i) => (i ? 'L' : 'M') + X(o.s).toFixed(1) + ' ' + Yp(o.v).toFixed(1)).join(' ');
+    /* 深色底衬：线/点/字都从红柱上"抠"出来，白天与夜间主题同样清晰 */
+    out += `<path d="${d}" fill="none" stroke="rgba(8,12,24,.55)" stroke-width="3.8" stroke-linejoin="round"/>`;
+    out += `<path d="${d}" fill="none" stroke="${L.color}" stroke-width="1.9" stroke-linejoin="round" opacity=".95"/>`;
+    const lastPt = L.data[L.data.length - 1];
+    const lx = X(lastPt.s), ly = Yp(lastPt.v);
+    out += `<circle cx="${lx.toFixed(1)}" cy="${ly.toFixed(1)}" r="3" fill="${L.color}" stroke="rgba(8,12,24,.8)" stroke-width="1"/>`;
+    out += `<text x="${(lx - 4).toFixed(1)}" y="${(ly - 6).toFixed(1)}" fill="${L.color}" stroke="rgba(8,12,24,.9)" stroke-width="3" paint-order="stroke" stroke-linejoin="round" font-size="10" text-anchor="end">${sign(lastPt.v)}${lastPt.v.toFixed(2)}%</text>`;
+  });
+  // 末端柱数值不再标注：与上方"当前 +xxxx亿"重复，且遮挡三条线的涨幅数值
   const last = diffs[n - 1];
-  out += `<text x="${(X(n - 1) + cw).toFixed(1)}" y="${(last > 0 ? zeroY - Math.abs(last) / maxAbs * (H - PT - PB) / 2 - 3 : zeroY + Math.abs(last) / maxAbs * (H - PT - PB) / 2 + 9).toFixed(1)}"
-    fill="${last > 0 ? '#ff4444' : '#00cc66'}" font-size="10" text-anchor="end">${sign(last)}${last.toFixed(0)}亿</text>`;
   // x 轴时间：与 renderVol 相同的刻度、相同的位置
   ['0930', '1030', '1130', '1400', '1500'].forEach(lbl => {
     const idx = barIndexOfLabel(lbl);
@@ -1729,6 +1838,9 @@ function renderDiff() {
     el.textContent = `当前 ${sign(last)}${Math.abs(last) >= 10000 ? (last / 10000).toFixed(2) + '万亿' : last.toFixed(0) + '亿'}`;
     el.style.color = last > 0 ? 'var(--up)' : 'var(--dn)';
   }
+  /* 悬停取点所需几何与数据（供 bindChartHover 使用）；pct 序列按槽位存，便于按 s 反查 */
+  S.diffGeo = { W: W, PL: PL, PR: PR, H: H, PT: PT, PB: PB, nFull: nFull, diffs: diffs, cur: cur,
+    lines: lines, X: X, Yp: Yp, Yb: Yb, maxAbs: maxAbs, maxPct: maxPct, zeroY: zeroY, half: half };
 }
 function barIndexOfLabel(lbl) {
   const h = +lbl.slice(0, 2), m = +lbl.slice(2);
@@ -1740,10 +1852,120 @@ function barIndexOfLabel(lbl) {
 }
 
 /* =========================================================================
+   7b. 主图悬停：十字线 + 东财风格浮层
+       · 成交额图(volSvg)：时间 / 今日两市成交 / 前一日两市成交 / 较前一日增减
+       · 量能柱图(diffSvg)：时间 / 三条线涨跌幅（平均股价·全A等权·上证），不含成交额
+       · 几何与数据在 renderVol/renderDiff 末尾存入 S.volGeo / S.diffGeo
+   ========================================================================= */
+function fmtHm(t) { t = String(t || '').replace(':', ''); return t.length >= 4 ? t.slice(0, 2) + ':' + t.slice(2) : '--:--'; }
+/** 按槽位 s 在 [{s,v}] 里找最接近的点（三条线分时点密度可能不同） */
+function pctAtSlot(data, s) {
+  if (!data || !data.length) return null;
+  let best = data[0], bd = Math.abs(best.s - s);
+  for (let i = 1; i < data.length; i++) {
+    const d = Math.abs(data[i].s - s);
+    if (d < bd) { bd = d; best = data[i]; }
+  }
+  return bd <= 3 ? best.v : null;   // 相差超过3分钟视为无数据
+}
+function bindChartHover() {
+  /* 统一悬停：两图 X 几何完全一致（W=680/PL=56/PR=14，同 241 槽），
+     鼠标在任一图上滑动 → 两图同步画竖线 + 一个合并浮层（上=成交额对比，下=三线涨跌幅） */
+  const vs = $('volSvg'), ds = $('diffSvg'), tt = $('chartTt');
+  if (!vs || !ds || !tt) return;
+  const hide = () => { tt.classList.remove('show'); clearHoverCross(vs); clearHoverCross(ds); };
+
+  function onMove(ev, srcSvg, which) {
+    const VG = S.volGeo, DG = S.diffGeo;
+    if (!VG && !DG) return;
+    const G = which === 'vol' ? VG : DG;
+    const src = which === 'vol' ? vs : ds;
+    const r = src.getBoundingClientRect();
+    const vx = (ev.clientX - r.left) / r.width * G.W;
+    if (vx < G.PL - 6 || vx > G.W - G.PR + 6) { hide(); return; }
+    /* 统一槽位 s（0..240），两图共用同一 s → 竖线严格对齐 */
+    let s = Math.round((vx - G.PL) / (G.W - G.PL - G.PR) * 240);
+    s = Math.max(0, Math.min(240, s));
+
+    /* ---- 成交额对比（取 volGeo，槽位按数据长度收敛） ---- */
+    let amtHtml = '', amtDots = [], amtCols = [];
+    if (VG) {
+      const i = Math.min(s, VG.n - 1);
+      const today = VG.cur[i] ? VG.cur[i].v : null, prev = VG.prevCurve[i];
+      if (today != null && prev) {
+        const diff = today - prev;
+        const col = diff >= 0 ? 'var(--up)' : 'var(--dn)';
+        amtDots = [VG.Y(today), VG.Y(prev)]; amtCols = ['#4488ff', '#f5a623'];
+        amtHtml = `<div class="tm">${fmtHm(VG.cur[i].t)}</div>`
+          + `<div class="row"><i style="background:#4488ff"></i><span class="k">今日两市成交</span><span class="v mono">${(today / 1e8).toFixed(2)}亿元</span></div>`
+          + `<div class="row"><i style="background:#f5a623"></i><span class="k">前一日两市成交</span><span class="v mono">${(prev / 1e8).toFixed(2)}亿元</span></div>`
+          + `<div class="row"><i style="background:${diff >= 0 ? '#ff4444' : '#00cc66'}"></i><span class="k">较前一日增减</span><span class="v mono" style="color:${col}">${sign(diff / 1e8)}${(diff / 1e8).toFixed(0)}亿元</span></div>`;
+      }
+    }
+    /* ---- 三线涨跌幅（取 diffGeo） ---- */
+    let pctHtml = '', pctDots = [], pctCols = [], pctTime = '';
+    if (DG) {
+      const ct = DG.cur[Math.min(s, DG.cur.length - 1)];
+      pctTime = ct ? fmtHm(ct.t) : '';
+      const rows = DG.lines.map(L => ({ name: L.name, color: L.color, v: pctAtSlot(L.data, s) }));
+      rows.forEach(R => { if (R.v != null) { pctDots.push(DG.Yp(R.v)); pctCols.push(R.color); } });
+      pctHtml = `<div class="sec">三条指数 · 涨跌幅（右轴 %）</div>`
+        + rows.map(R => `<div class="row"><i style="background:${R.color}"></i><span class="k">${R.name}</span><span class="v mono" style="color:${R.v == null ? 'var(--dim2)' : R.color}">${R.v == null ? '--' : sign(R.v) + R.v.toFixed(2) + '%'}</span></div>`).join('');
+    }
+    if (!amtHtml && !pctHtml) { hide(); return; }
+    /* 成交额为空（盘中未走到的时段）时用三线时间补标题，保证浮层始终有时间 */
+    if (!amtHtml && pctTime) pctHtml = `<div class="tm">${pctTime}</div>` + pctHtml;
+
+    /* 两图同步画竖线：用同一槽位 s 换算 x，保证上下严格对齐 */
+    if (VG) drawHoverCross(vs, VG.X(Math.min(s, VG.n - 1)), VG.PL, VG.W - VG.PR, amtDots, amtCols, 230);
+    if (DG) drawHoverCross(ds, DG.X(Math.min(s, DG.nFull - 1)), DG.PL, DG.W - DG.PR, pctDots, pctCols, DG.H);
+    tt.innerHTML = amtHtml + pctHtml;
+    placeHoverTip(tt, ev);
+  }
+
+  vs.addEventListener('mousemove', ev => onMove(ev, vs, 'vol'));
+  ds.addEventListener('mousemove', ev => onMove(ev, ds, 'diff'));
+  vs.addEventListener('mouseleave', hide);
+  ds.addEventListener('mouseleave', hide);
+}
+/** 在 SVG 内画悬停十字线 + 数据点（每组 render 会覆盖 svg，故每次 mousemove 重画） */
+function drawHoverCross(svg, x, x0, x1, ys, colors, H) {
+  clearHoverCross(svg);
+  const ns = 'http://www.w3.org/2000/svg';
+  const g = document.createElementNS(ns, 'g');
+  g.setAttribute('id', 'hoverCross');
+  const ln = document.createElementNS(ns, 'line');
+  ln.setAttribute('x1', x.toFixed(1)); ln.setAttribute('x2', x.toFixed(1));
+  ln.setAttribute('y1', '0'); ln.setAttribute('y2', String(H));
+  ln.setAttribute('stroke', '#8b93a7'); ln.setAttribute('stroke-width', '1');
+  ln.setAttribute('stroke-dasharray', '3 3'); ln.setAttribute('opacity', '.8');
+  g.appendChild(ln);
+  ys.forEach((y, i) => {
+    const c = document.createElementNS(ns, 'circle');
+    c.setAttribute('cx', x.toFixed(1)); c.setAttribute('cy', y.toFixed(1));
+    c.setAttribute('r', '3.2'); c.setAttribute('fill', colors[i]);
+    c.setAttribute('stroke', 'rgba(8,12,24,.85)'); c.setAttribute('stroke-width', '1.2');
+    g.appendChild(c);
+  });
+  svg.appendChild(g);
+}
+function clearHoverCross(svg) { const g = svg && svg.querySelector('#hoverCross'); if (g) g.remove(); }
+function placeHoverTip(el, ev) {
+  const pad = 14;
+  let x = ev.clientX + pad, y = ev.clientY - 8;
+  const w = el.offsetWidth || 180, h = el.offsetHeight || 70;
+  if (x + w > window.innerWidth - 6) x = ev.clientX - w - pad;
+  if (y + h > window.innerHeight - 6) y = window.innerHeight - h - 6;
+  if (y < 4) y = 4;
+  el.style.left = x + 'px'; el.style.top = y + 'px';
+  el.classList.add('show');
+}
+
+/* =========================================================================
    8. 渲染 —— 指数卡（含分时 SVG + hover 十字线）
    ========================================================================= */
-/* 卡片占位：0=北证50(底部左) 1..4=左列2×2(同花顺全A/平均股价/上证/创业板) 5=科创50(底部右) */
-const CARD_SLOT = ['card-idx2', 'card-idx3', 'card-idx4', 'card-idx5', 'card-idx0', 'card-idx6'];
+/* 卡片占位：0..3=左列2×2(同花顺全A/平均股价/上证/创业板) 4=北证50 5=科创50 6=韩国KOSPI(跨两列) */
+const CARD_SLOT = ['card-idx2', 'card-idx3', 'card-idx4', 'card-idx5', 'card-idx0', 'card-idx6', 'card-idx7'];
 function buildCards() {
   CARD_DEF.forEach((d, i) => {
     const host = $(CARD_SLOT[i]); if (!host) return;
@@ -1795,12 +2017,15 @@ function buildCards() {
 const SPARK_W = 320, SPARK_H = 96;
 const SPARK_PL = 34, SPARK_PR = 18, SPARK_PT = 6, SPARK_PB = 14;   // PR 收窄：右侧价格/涨跌幅标签已删；PB 加高给横轴时间刻度留位
 const SPARK_SLOT_MAX = 241;                                        // 0=09:30 … 120=11:30 121=13:00 … 241=15:00
-function drawSpark(i, points, prec, dec, unit, lab, color, pctMode, times) {
+function drawSpark(i, points, prec, dec, unit, lab, color, pctMode, times, axisLabels, showNoon, avgPts) {
   const svg = $('spark-' + i); if (!svg) return;
   const card = $(CARD_SLOT[i]);
-  /* 槽位映射：times[k]='HHMM' → 固定分钟槽位；无 times 退回等分 */
+  /* 槽位映射：times[k]='HHMM' → 固定分钟槽位；无 times 退回等分
+     ⚠ 传入自定义 axisLabels（如 KOSPI 异时区 08:00-14:30）= 全时段等分铺满，
+       绝不能套 A 股 09:30-15:00 的 barIndexOfLabel，否则 08:xx 走等分、09:30 后走 A 股槽位，
+       线会从中途折返重叠（左端平直线 + 竖直尖刺） */
   const slotOf = k => {
-    if (times && times[k]) {
+    if (!axisLabels && times && times[k]) {
       const s = barIndexOfLabel(String(times[k]).replace(':', ''));
       if (s >= 0 && s <= SPARK_SLOT_MAX) return s;
     }
@@ -1815,6 +2040,10 @@ function drawSpark(i, points, prec, dec, unit, lab, color, pctMode, times) {
   const PL = SPARK_PL, PR = SPARK_PR, PT = SPARK_PT, PB = SPARK_PB;
   /* Y 域：数据 min/max + 12% 余量；域过窄时按基线 0.4% 保底扩展 */
   let lo = Math.min(...points), hi = Math.max(...points);
+  if (avgPts && avgPts.length) {
+    const av = avgPts.filter(v => isFinite(v) && v > 0);
+    if (av.length) { lo = Math.min(lo, ...av); hi = Math.max(hi, ...av); }
+  }
   const minSpread = Math.max(Math.abs(prec) * 0.004, 0.3);
   if (hi - lo < minSpread) { const c = (hi + lo) / 2; lo = c - minSpread / 2; hi = c + minSpread / 2; }
   const padY = (hi - lo) * 0.12; lo -= padY; hi += padY;
@@ -1834,20 +2063,28 @@ function drawSpark(i, points, prec, dec, unit, lab, color, pctMode, times) {
   /* 主线 + 渐变（横轴固定 241 槽，数据未走到的时段留白不隐藏刻度） */
   out += `<path d="${path} L${X(slots[points.length - 1]).toFixed(1)} ${SPARK_H - PB} L${X(slots[0]).toFixed(1)} ${SPARK_H - PB} Z" fill="url(#${gid})" opacity=".55"/>`;
   out += `<path d="${path}" fill="none" stroke="${fill}" stroke-width="1.5" stroke-linejoin="round"/>`;
+  /* 均价线（东财黄线口径）：累计额/累计量，叠在价格线上；时间槽位与主线共用 */
+  if (avgPts && avgPts.length === points.length) {
+    const avgPath = avgPts.map((p, k) => (k ? 'L' : 'M') + X(slots[k]).toFixed(1) + ' ' + Y(p).toFixed(1)).join(' ');
+    out += `<path d="${avgPath}" fill="none" stroke="#e0b23c" stroke-width="1.25" stroke-linejoin="round" stroke-linecap="round" opacity=".95"/>`;
+  }
   /* 左轴：上界 / 基线 / 下界 */
   out += `<text x="${PL - 3}" y="${PT + 8}" fill="#8b93a7" font-size="9" text-anchor="end">${fmtAxis(hi)}</text>`;
   out += `<text x="${PL - 3}" y="${SPARK_H - PB + 4}" fill="#8b93a7" font-size="9" text-anchor="end">${fmtAxis(lo)}</text>`;
   if (baseY) out += `<text x="${PL - 3}" y="${(+baseY + 3).toFixed(1)}" fill="#5d6577" font-size="9" text-anchor="end">${fmtAxis(prec)}</text>`;
   /* 右轴/右上角悬浮标签（线尾价格、图内涨跌幅）已删 —— 与指数风格九宫格版式统一 */
-  /* 横轴：固定分时刻度（与"逐分钟较昨日增量"图同款），数据未到也显示 */
-  [[0, '09:30'], [60, '10:30'], [120, '11:30/13:00'], [181, '14:00'], [241, '15:00']].forEach(([s, lb]) => {
+  /* 横轴：固定分时刻度（与"逐分钟较昨日增量"图同款），数据未到也显示；KOSPI 等可传入自定义刻度 */
+  const AXIS = axisLabels || [[0, '09:30'], [60, '10:30'], [120, '11:30/13:00'], [181, '14:00'], [241, '15:00']];
+  AXIS.forEach(([s, lb]) => {
     const xx = X(s).toFixed(1);
     out += `<text x="${xx}" y="${SPARK_H - 3}" fill="#5d6577" font-size="8.5" text-anchor="${s === 0 ? 'start' : s === SPARK_SLOT_MAX ? 'end' : 'middle'}">${lb}</text>`;
     out += `<line x1="${xx}" y1="${PT}" x2="${xx}" y2="${SPARK_H - PB}" stroke="#222736" stroke-width="0.5"/>`;
   });
-  /* 午休分隔虚线 */
-  const noonX = X(120.5).toFixed(1);
-  out += `<line x1="${noonX}" y1="${PT}" x2="${noonX}" y2="${SPARK_H - PB}" stroke="#2c3344" stroke-width="1" stroke-dasharray="2,3"/>`;
+  /* 午休分隔虚线（KOSPI 无午休，传 showNoon=false 关闭） */
+  if (showNoon !== false) {
+    const noonX = X(120.5).toFixed(1);
+    out += `<line x1="${noonX}" y1="${PT}" x2="${noonX}" y2="${SPARK_H - PB}" stroke="#2c3344" stroke-width="1" stroke-dasharray="2,3"/>`;
+  }
   svg.innerHTML = out;
 }
 
@@ -1855,6 +2092,7 @@ function renderCards() {
   CARD_DEF.forEach((d, i) => {
     let price = null, pct = null, prec = null, curve = null, unit = '', dec = 2, lab = null, foot = '', right = '';
     let color = null, pctMode = false, times = null;
+    let axisLabels = null, showNoon = true, avgLine = null;   // KOSPI 等异时区指数可自定义横轴刻度 / 均价线
     if (d.kind === 'idx') {
       const s = S.snap[d.key];
       if (s) { price = s.price; pct = s.pct; prec = s.prev; }
@@ -1926,6 +2164,26 @@ function renderCards() {
         return;
       }
       pctMode = false; unit = ''; dec = 2;
+    } else if (d.kind === 'kospi') {
+      /* 韩国KOSPI（东财 secid=100.KS11）：独立分时，交易时段 08:00–14:30 北京时间 */
+      const K = S.kospi;
+      if (K && K.pts && K.pts.length > 1) {
+        curve = K.pts.map(o => o.p);
+        avgLine = K.pts.map(o => o.avg);   // 东财均价黄线
+        price = K.price != null ? K.price : curve[curve.length - 1];
+        prec = K.prev || K.pts[0].p;
+        pct = prec ? (price / prec - 1) * 100 : null;
+        lab = idx => fmtBarTime(K.pts[idx].t);
+        times = K.pts.map(o => o.t);
+        unit = ''; dec = 2;
+        foot = `昨收 ${fmt2(prec)}`;
+        right = '东财 100.KS11';
+        axisLabels = [[0, '08:00'], [74, '10:00'], [148, '12:00'], [204, '13:30'], [241, '14:30']];
+        showNoon = false;   // KOSPI 无午休
+      } else {
+        foot = '等待KOSPI分时…';
+        right = '东财 100.KS11';
+      }
     } else {
       const eq = S.scan ? S.scan.eq : null;
       price = eq; pct = eq; prec = 0; unit = '%';
@@ -1941,7 +2199,7 @@ function renderCards() {
     ce.textContent = pct == null ? '--' : `${sign(pct)}${fmt2(pct)}%`;
     $('fl-' + i).textContent = foot;
     $('fr-' + i).textContent = right;
-    drawSpark(i, curve && curve.length > 1 ? curve : null, prec || 0, dec, unit, lab, color, pctMode, times);
+    drawSpark(i, curve && curve.length > 1 ? curve : null, prec || 0, dec, unit, lab, color, pctMode, times, axisLabels, showNoon, avgLine);
   });
   renderAmt();
 }
@@ -2018,6 +2276,7 @@ function bootTime() {
    ========================================================================= */
 async function init() {
   buildCards();
+  bindChartHover();   // 主图（成交额/量能柱）悬停十字线 + 浮层，绑定一次即可
   bootTime();
 
   $('codeCnt').textContent = fmtInt(codeList().length);
@@ -2030,7 +2289,8 @@ async function init() {
     pullHist('sz399106'),
     pullMinute('sh000001'),
     pullThs(),
-    pullEmAvg()
+    pullEmAvg(),
+    pullKospi()
   ]);
   renderCards();
   // 其余指数分时：错峰补一轮
@@ -2040,6 +2300,7 @@ async function init() {
   renderCards();
   pullScan();
   setInterval(pullScan, 5 * 60 * 1000);   // 七改：涨跌幅分布/等权每 5 分钟自动刷新          // 首轮腾讯校准扫描（收盘后也能看到最近交易日收盘情况）
+  setInterval(pullKospi, 60 * 1000);      // KOSPI 分时 60s 刷新（东财 delay 源）
   pullThs();           // 首轮同花顺数据（若上面并发轮已成功则为刷新）
 
   cdTimer = setInterval(tickCountdown, 1000);
@@ -2200,6 +2461,9 @@ async function i9Refresh() {
   I9.ok = done;
   i9Render();
   i9UpdateAmts();
+  /* 左侧常驻 KOSPI 卡：独立补拉（即使其它刷新路径未覆盖也保证有数据） */
+  if (!S.kospi) { try { await pullKospi(); } catch (e) { } }
+  if (typeof renderCards === 'function') renderCards();
   const tEl = $('idx9Time');
   if (tEl) tEl.textContent = done + '/' + IDX9_DEF.length + ' · ' + new Date().toLocaleTimeString('zh-CN').slice(0, 5);
 }
